@@ -141,7 +141,8 @@ class Launcher(private val app: Application) {
             val cell = Cell(0, i % layout.cols, layout.rows - 1 - i / layout.cols)
             layout = layout.place(cell) { AppItem(it, key) }
         }
-        return layout
+        // New home screens start on the fine grid, so icons and widgets can be placed exactly.
+        return layout.refine(true)
     }
 }
 

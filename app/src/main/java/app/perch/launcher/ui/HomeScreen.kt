@@ -114,13 +114,13 @@ fun HomeScreen(state: HomeState, actions: HomeActions, ink: Ink, isDefaultHome: 
             Sheet.WIDGETS -> WidgetSheet(
                 home,
                 addClock = {
-                    launcher.layout.update { it.add(state.page, 4, 2, ::ClockItem) }
+                    launcher.layout.update { it.add(state.page, 4 * it.span, 2 * it.span, ::ClockItem) }
                     state.sheet = null
                 },
                 addGadget = { kind ->
                     launcher.layout.update { l ->
-                        if (kind == null) l.add(state.page, 4, 2) { StackItem(it, StarterStack) }
-                        else l.add(state.page, kind.w, kind.h) { GadgetItem(it, kind) }
+                        if (kind == null) l.add(state.page, 4 * l.span, 2 * l.span) { StackItem(it, StarterStack) }
+                        else l.add(state.page, kind.w * l.span, kind.h * l.span) { GadgetItem(it, kind) }
                     }
                     state.sheet = null
                 },

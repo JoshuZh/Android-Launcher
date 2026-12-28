@@ -10,6 +10,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import app.perch.launcher.apps.IconStyle
 import app.perch.launcher.data.Settings
@@ -46,6 +47,9 @@ val LocalIconStyle = compositionLocalOf { IconStyle() }
 /** The wallpaper's main colour when Match wallpaper is on, otherwise null. Glass panels and widgets take it on. */
 val LocalWallTint = compositionLocalOf<Color?> { null }
 
+/** How much plain icons take on the wallpaper colour, so they sit with it rather than against it. */
+val LocalIconBlend = compositionLocalOf { 0f }
+
 @Composable
 fun isDark(mode: ThemeMode) = when (mode) {
     ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -64,7 +68,12 @@ fun PerchTheme(settings: Settings, content: @Composable () -> Unit) {
     }
     MaterialTheme(colorScheme = scheme) {
         androidx.compose.runtime.CompositionLocalProvider(
-            LocalIconStyle provides IconStyle(settings.iconShape, settings.iconPack, settings.themedIcons, dark),
+            LocalIconStyle provides IconStyle(
+                settings.iconShape, settings.iconPack, settings.themedIcons, dark,
+                tint = LocalWallTint.current?.toArgb(),
+                simple = settings.simpleIcons,
+            ),
+            LocalIconBlend provides if (settings.themedIcons || !settings.matchWallpaper) 0f else settings.iconBlend,
             content = content,
         )
     }

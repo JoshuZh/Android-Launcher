@@ -7,6 +7,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import androidx.core.graphics.ColorUtils
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -38,6 +43,10 @@ data class IconStyle(
     val pack: String? = null,
     val themed: Boolean = false,
     val dark: Boolean = false,
+    /** The wallpaper's main colour (ARGB) for tinted icons, or null to use the system's own. */
+    val tint: Int? = null,
+    /** Flattens busy icon backgrounds to one colour, so the home screen looks calmer. */
+    val simple: Boolean = false,
 )
 
 /** Draws app icons in the chosen style and keeps the results in memory. */
@@ -99,16 +108,12 @@ class IconLoader(private val context: Context) {
     private fun styled(icon: Drawable, style: IconStyle): Bitmap {
         val content = createBitmap(size, size)
         val canvas = Canvas(content)
-        if (icon is AdaptiveIconDrawable) {
-            val mono = if (style.themed && Build.VERSION.SDK_INT >= 33) icon.monochrome else null
-            if (mono != null) {
-                canvas.drawColor(themeColor(if (style.dark) "system_accent1_800" else "system_accent1_100"))
-                mono.mutate().setTint(themeColor(if (style.dark) "system_accent1_100" else "system_accent1_700"))
-                drawLayer(canvas, mono)
-            } else {
-                drawLayer(canvas, icon.background ?: ColorDrawable(Color.WHITE))
-                icon.foreground?.let { drawLayer(canvas, it) }
-            }
+        if (style.themed) {
+            drawTinted(canvas, icon, style)
+        } else if (icon is AdaptiveIconDrawable) {
+            val background = icon.background ?: ColorDrawable(Color.WHITE)
+            if (style.simple && background !is ColorDrawable) canvas.drawColor(averageColor(background)) else drawLayer(canvas, background)
+            icon.foreground?.let { drawLayer(canvas, it) }
         } else {
             // Older icons have no layers: sit them on a plate so every icon has the same outline.
             canvas.drawColor(Color.WHITE)
@@ -127,6 +132,94 @@ class IconLoader(private val context: Context) {
         val extra = size / 4
         layer.setBounds(-extra, -extra, size + extra, size + extra)
         layer.draw(this)
+    }
+
+    /**
+     * Tinted icons. The plate and the symbol both come from the wallpaper, with a share of the app's own colour
+     * mixed in, so apps stay easy to tell apart. Apps that ship no themed symbol get one made from their own
+     * artwork, so every icon on the screen matches rather than a few standing out.
+     */
+    private fun drawTinted(canvas: Canvas, icon: Drawable, style: IconStyle) {
+        val accent = style.tint ?: if (Build.VERSION.SDK_INT >= 31) themeColor("system_accent1_500") else 0xFF4A5BD0.toInt()
+        val own = averageColor(icon)
+        val plate = ColorUtils.blendARGB(
+            if (style.dark) ColorUtils.blendARGB(accent, Color.BLACK, 0.72f) else ColorUtils.blendARGB(accent, Color.WHITE, 0.82f),
+            own, 0.2f,
+        )
+        val glyph = ColorUtils.blendARGB(
+            if (style.dark) ColorUtils.blendARGB(accent, Color.WHITE, 0.72f) else ColorUtils.blendARGB(accent, Color.BLACK, 0.5f),
+            own, 0.22f,
+        )
+        canvas.drawColor(plate)
+        val mono = if (Build.VERSION.SDK_INT >= 33 && icon is AdaptiveIconDrawable) icon.monochrome else null
+        if (mono != null) {
+            mono.mutate().setTint(glyph)
+            drawLayer(canvas, mono)
+            return
+        }
+        val art = createBitmap(size, size)
+        val artCanvas = Canvas(art)
+        if (icon is AdaptiveIconDrawable) {
+            icon.foreground?.let { drawLayer(artCanvas, it) }
+        } else {
+            val inset = (size * 0.16f).toInt()
+            icon.setBounds(inset, inset, size - inset, size - inset)
+            icon.draw(artCanvas)
+        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        paint.colorFilter = if (coverage(art) < 0.6f) {
+            // A logo on a clear background: one solid symbol.
+            PorterDuffColorFilter(glyph, PorterDuff.Mode.SRC_IN)
+        } else {
+            // Artwork that fills the icon: keep its light and shade, from the plate colour in the dark parts to the symbol colour in the light ones.
+            duotone(plate, glyph)
+        }
+        canvas.drawBitmap(art, 0f, 0f, paint)
+    }
+
+    /** Maps brightness onto a two-colour ramp, keeping transparency as it is. */
+    private fun duotone(dark: Int, light: Int): ColorMatrixColorFilter {
+        fun row(from: Int, to: Int): FloatArray {
+            val k = (to - from) / 255f
+            return floatArrayOf(0.3f * k, 0.59f * k, 0.11f * k, 0f, from.toFloat())
+        }
+        val m = row(Color.red(dark), Color.red(light)) + row(Color.green(dark), Color.green(light)) +
+            row(Color.blue(dark), Color.blue(light)) + floatArrayOf(0f, 0f, 0f, 1f, 0f)
+        return ColorMatrixColorFilter(ColorMatrix(m))
+    }
+
+    /** The share of the picture that is solid. */
+    private fun coverage(bitmap: Bitmap): Float {
+        var solid = 0
+        var seen = 0
+        for (y in 0 until bitmap.height step 6) for (x in 0 until bitmap.width step 6) {
+            seen++
+            if (Color.alpha(bitmap.getPixel(x, y)) > 128) solid++
+        }
+        return if (seen == 0) 0f else solid.toFloat() / seen
+    }
+
+    /** The average colour of a drawable's visible pixels, drawn small. */
+    private fun averageColor(drawable: Drawable): Int {
+        val small = createBitmap(12, 12)
+        val bounds = android.graphics.Rect(drawable.bounds)
+        drawable.setBounds(0, 0, 12, 12)
+        drawable.draw(Canvas(small))
+        drawable.bounds = bounds
+        var r = 0L
+        var g = 0L
+        var b = 0L
+        var n = 0L
+        for (y in 0 until 12) for (x in 0 until 12) {
+            val c = small.getPixel(x, y)
+            val a = Color.alpha(c)
+            if (a < 64) continue
+            r += Color.red(c) * a
+            g += Color.green(c) * a
+            b += Color.blue(c) * a
+            n += a
+        }
+        return if (n == 0L) Color.GRAY else Color.rgb((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
     }
 
     private fun themeColor(name: String): Int {

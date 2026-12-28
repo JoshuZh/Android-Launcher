@@ -77,8 +77,37 @@ data class HomeLayout(
     val placed: List<Placed> = emptyList(),
     val favorites: List<AppKey> = emptyList(),
     val nextId: Long = 1,
+    /**
+     * How many grid cells an app or folder takes each way on a home page. 2 is the fine grid: cells are
+     * half as big, so icons can sit between the usual spots and widgets resize in half steps.
+     */
+    val span: Int = 1,
 ) {
     fun colsOf(page: Int) = if (page == DOCK) dockCols else cols
+    /** The size an app, folder or shortcut takes on [page]. The dock always holds one per cell. */
+    fun iconSize(page: Int) = if (page == DOCK) 1 else span
+
+    /** Turns the fine grid on or off, keeping everything where it was as closely as the new grid allows. */
+    fun refine(on: Boolean): HomeLayout {
+        if (on == (span == 2)) return this
+        if (on) {
+            return copy(
+                cols = cols * 2, rows = rows * 2, span = 2,
+                placed = placed.map { if (it.page == DOCK) it else it.copy(x = it.x * 2, y = it.y * 2, w = it.w * 2, h = it.h * 2) },
+            )
+        }
+        var next = copy(cols = (cols / 2).coerceAtLeast(1), rows = (rows / 2).coerceAtLeast(1), span = 1, placed = placed.filter { it.page == DOCK })
+        val displaced = mutableListOf<Placed>()
+        for (p in placed.filter { it.page != DOCK }) {
+            val q = p.copy(x = p.x / 2, y = p.y / 2, w = ((p.w + 1) / 2).coerceIn(1, next.cols), h = ((p.h + 1) / 2).coerceIn(1, next.rows))
+            if (next.fits(q.page, q.x, q.y, q.w, q.h)) next = next.copy(placed = next.placed + q) else displaced += q
+        }
+        for (p in displaced) {
+            val spot = (p.page until next.pages).firstNotNullOfOrNull { next.firstFree(it, p.w, p.h) } ?: Cell(next.pages, 0, 0)
+            next = next.copy(placed = next.placed + p.copy(page = spot.page, x = spot.x, y = spot.y), pages = maxOf(next.pages, spot.page + 1))
+        }
+        return next
+    }
     fun rowsOf(page: Int) = if (page == DOCK) 1 else rows
     fun on(page: Int) = placed.filter { it.page == page }
     fun find(id: Long) = placed.firstOrNull { it.item.id == id }
@@ -116,16 +145,20 @@ data class HomeLayout(
 
     /** Drops an app that is not on the home screen yet. An app or folder already in the cell absorbs it. */
     fun dropApp(app: AppKey, cell: Cell): HomeLayout {
-        val target = at(cell) ?: return place(cell) { AppItem(it, app) }
+        val target = at(cell) ?: return place(cell, iconSize(cell.page), iconSize(cell.page)) { AppItem(it, app) }
         return merge(target, app) ?: this
     }
 
     /** Moves an item, merging apps into folders where they land on one another. */
     fun move(id: Long, cell: Cell): HomeLayout {
         val moving = find(id) ?: return this
-        if (fits(cell.page, cell.x, cell.y, moving.w, moving.h, ignore = id)) {
+        // Icons take the size that suits where they land: one cell in the dock, [span] cells on a page.
+        val icon = moving.item is AppItem || moving.item is FolderItem || moving.item is ShortcutItem
+        val w = if (icon) iconSize(cell.page) else moving.w
+        val h = if (icon) iconSize(cell.page) else moving.h
+        if (fits(cell.page, cell.x, cell.y, w, h, ignore = id)) {
             return copy(
-                placed = placed.map { if (it.item.id == id) it.copy(page = cell.page, x = cell.x, y = cell.y) else it },
+                placed = placed.map { if (it.item.id == id) it.copy(page = cell.page, x = cell.x, y = cell.y, w = w, h = h) else it },
                 pages = maxOf(pages, cell.page + 1),
             )
         }

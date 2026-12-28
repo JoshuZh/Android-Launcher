@@ -369,11 +369,7 @@ private fun BatteryFace() {
     val text = LocalGadgetText.current
     val accent = MaterialTheme.colorScheme.primary
     val level = battery.level
-    val ring = when {
-        battery.charging -> Color(0xFF34C759)
-        level in 0..20 -> Color(0xFFFF453A)
-        else -> accent
-    }
+    val ring = batteryColor(level, battery.charging, accent)
     Box(Modifier.fillMaxSize(), Alignment.Center) {
         Canvas(Modifier.fillMaxHeight(0.86f).aspectRatio(1f)) {
             val stroke = size.minDimension * 0.09f
@@ -387,6 +383,14 @@ private fun BatteryFace() {
             GText(if (level >= 0) "$level%" else "–", 22.sp, weight = FontWeight.SemiBold)
         }
     }
+}
+
+/** Green while charging, red at 15% or below, yellow at 30% or below, otherwise the accent. */
+fun batteryColor(level: Int, charging: Boolean, normal: Color) = when {
+    charging -> Color(0xFF34C759)
+    level in 0..15 -> Color(0xFFFF3B30)
+    level in 0..30 -> Color(0xFFFFCC00)
+    else -> normal
 }
 
 @Composable

@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -80,7 +82,13 @@ fun rememberShortcutIcon(item: ShortcutItem): ImageBitmap? {
 fun IconImage(icon: ImageBitmap?, size: Dp, modifier: Modifier = Modifier, dot: Boolean = false) {
     Box(modifier.size(size)) {
         if (icon != null) {
-            Image(icon, contentDescription = null, modifier = Modifier.fillMaxSize())
+            val tint = LocalWallTint.current
+            val blend = LocalIconBlend.current
+            Image(
+                icon, contentDescription = null, modifier = Modifier.fillMaxSize(),
+                // A light wash of the wallpaper colour, so plain icons sit with the wallpaper rather than against it.
+                colorFilter = if (tint != null && blend > 0f) ColorFilter.tint(tint.copy(alpha = blend), BlendMode.SrcAtop) else null,
+            )
         } else {
             Box(Modifier.fillMaxSize().clip(CircleShape).background(Color.Gray.copy(alpha = 0.25f)))
         }

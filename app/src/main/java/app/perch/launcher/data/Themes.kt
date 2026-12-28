@@ -21,7 +21,7 @@ enum class ThemePreset(
     MINIMAL("Minimal", "No labels and no panels, just icons and light text", IconShape.CIRCLE, false, false, false, GadgetStyle(backdrop = Backdrop.NONE, face = Face.LIGHT)),
     BOLD("Bold", "Dark solid widgets with strong type", IconShape.SQUIRCLE, true, false, false, GadgetStyle(backdrop = Backdrop.SOLID, color = 0xFF111418, opacity = 0.9f, face = Face.BOLD, corners = 20)),
     PAPER("Paper", "Light cards with a book-like font", IconShape.ROUNDED, true, false, false, GadgetStyle(backdrop = Backdrop.SOLID, color = 0xFFF8FAFC, opacity = 0.95f, face = Face.SERIF, corners = 18)),
-    TINTED("Tinted", "Icons and widgets take on the wallpaper’s colours (Android 13 and later)", IconShape.SQUIRCLE, true, true, true, GadgetStyle(opacity = 0.9f)),
+    TINTED("Tinted", "Every icon and widget takes on the wallpaper’s colours, with a hint of each app’s own", IconShape.SQUIRCLE, true, false, true, GadgetStyle(opacity = 0.9f)),
     ;
 
     fun applyTo(settings: Settings) = settings.copy(

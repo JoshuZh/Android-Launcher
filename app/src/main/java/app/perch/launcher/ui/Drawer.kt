@@ -44,8 +44,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +78,22 @@ import app.perch.launcher.data.Category
 import app.perch.launcher.data.Usage
 import app.perch.launcher.search.Calculator
 import app.perch.launcher.search.Search
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import app.perch.launcher.data.AppKey
+import app.perch.launcher.data.CustomTab
+import app.perch.launcher.data.Settings
 import kotlinx.coroutines.launch
 
 private sealed interface DrawerTab {
@@ -90,6 +104,7 @@ private sealed interface DrawerTab {
     data class Group(val category: Category, override val apps: List<AppEntry>) : DrawerTab { override val label = category.label }
     data class Work(override val apps: List<AppEntry>) : DrawerTab { override val label = "Work" }
     data class Private(override val apps: List<AppEntry>) : DrawerTab { override val label = "Private" }
+    data class Custom(val index: Int, override val label: String, override val apps: List<AppEntry>) : DrawerTab
 }
 
 /** Every app, sorted into categories, with search on top. Slides over the home screen. */
@@ -264,7 +279,7 @@ private fun ResultAction(icon: ImageVector, text: String, detail: String?, onCli
 @Composable
 private fun AppPages(home: HomeScope, apps: List<AppEntry>, locked: List<AppEntry>, usage: Usage, ink: Ink, isOpen: Boolean, modifier: Modifier) {
     val settings = home.settings
-    val tabs = remember(apps, locked, settings.drawerCategories, settings.drawerSuggestions, settings.drawerCols, isOpen) {
+    val tabs = remember(apps, locked, settings.drawerCategories, settings.drawerSuggestions, settings.drawerCols, settings.customTabs, settings.workTab, settings.privateTab, isOpen) {
         val now = System.currentTimeMillis()
         val suggested = if (settings.drawerSuggestions) {
             apps.filter { usage.score(it.key, now) > 0 }.sortedByDescending { usage.score(it.key, now) }.take(settings.drawerCols)
@@ -273,8 +288,9 @@ private fun AppPages(home: HomeScope, apps: List<AppEntry>, locked: List<AppEntr
         }
         buildList {
             add(DrawerTab.All(apps, suggested))
-            apps.filter { it.isWork }.takeIf { it.isNotEmpty() }?.let { add(DrawerTab.Work(it)) }
-            add(DrawerTab.Private(locked))
+            if (settings.workTab) apps.filter { it.isWork }.takeIf { it.isNotEmpty() }?.let { add(DrawerTab.Work(it)) }
+            if (settings.privateTab) add(DrawerTab.Private(locked))
+            settings.customTabs.forEachIndexed { i, tab -> add(DrawerTab.Custom(i, tab.name, apps.filter { it.key in tab.apps })) }
             if (settings.drawerCategories) {
                 val groups = apps.groupBy { it.category }
                 Category.entries.forEach { category -> groups[category]?.let { add(DrawerTab.Group(category, it)) } }
@@ -285,26 +301,13 @@ private fun AppPages(home: HomeScope, apps: List<AppEntry>, locked: List<AppEntr
     val scope = rememberCoroutineScope()
     LaunchedEffect(isOpen) { if (!isOpen) pager.scrollToPage(0) }
 
+    var editing by remember { mutableStateOf<DrawerTab?>(null) }
+    var naming by remember { mutableStateOf<Int?>(null) } // -1 is a new tab
+    var choosing by remember { mutableStateOf<Int?>(null) }
+
     Column(modifier) {
-        if (tabs.size > 1) {
-            PrimaryScrollableTabRow(
-                pager.currentPage.coerceAtMost(tabs.lastIndex),
-                containerColor = Color.Transparent,
-                edgePadding = 12.dp,
-                minTabWidth = 0.dp,
-                divider = {},
-            ) {
-                tabs.forEachIndexed { i, tab ->
-                    Tab(
-                        selected = i == pager.currentPage,
-                        onClick = { scope.launch { pager.animateScrollToPage(i) } },
-                        text = { Text(tab.label, maxLines = 1) },
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        HorizontalPager(pager, Modifier.weight(1f), key = { tabs.getOrNull(it)?.label ?: it }) { page ->
+        TabPills(tabs, pager.currentPage, onPick = { i -> scope.launch { pager.animateScrollToPage(i) } }, onHold = { editing = it }, onAdd = { naming = -1 })
+        HorizontalPager(pager, Modifier.weight(1f), key = { i -> tabs.getOrNull(i)?.let { if (it is DrawerTab.Custom) "custom ${it.index}" else it.label } ?: i }) { page ->
             when (val tab = tabs.getOrNull(page)) {
                 null -> Unit
                 is DrawerTab.Private -> if (!home.state.privateOpen) PrivateLocked(home, ink) else if (tab.apps.isEmpty()) PrivateEmpty(ink) else AppPage(home, tab, ink)
@@ -312,6 +315,129 @@ private fun AppPages(home: HomeScope, apps: List<AppEntry>, locked: List<AppEntr
             }
         }
     }
+
+    val launcher = home.state.launcher
+    editing?.let { tab -> TabMenu(tab, onDismiss = { editing = null }, onRename = { naming = it }, onChoose = { choosing = it }) { change -> launcher.settings.update(change) } }
+    naming?.let { i ->
+        val current = settings.customTabs.getOrNull(i)?.name.orEmpty()
+        TabNameDialog(if (i < 0) "New tab" else "Rename tab", current, onDismiss = { naming = null }) { name ->
+            launcher.settings.update { s ->
+                if (i < 0) s.copy(customTabs = s.customTabs + CustomTab(name))
+                else s.copy(customTabs = s.customTabs.mapIndexed { j, t -> if (j == i) t.copy(name = name) else t })
+            }
+            naming = null
+            if (i < 0) choosing = settings.customTabs.size
+        }
+    }
+    choosing?.let { i ->
+        ChooseApps(settings.customTabs.getOrNull(i)?.name ?: "New tab", apps, settings.customTabs.getOrNull(i)?.apps.orEmpty().toSet(), onDismiss = { choosing = null }) { picked ->
+            launcher.settings.update { s -> s.copy(customTabs = s.customTabs.mapIndexed { j, t -> if (j == i) t.copy(apps = picked) else t }) }
+            choosing = null
+        }
+    }
+}
+
+/** Tabs as pills that scroll sideways. Hold one to change it, or tap + to make your own. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun TabPills(tabs: List<DrawerTab>, current: Int, onPick: (Int) -> Unit, onHold: (DrawerTab) -> Unit, onAdd: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tabs.forEachIndexed { i, tab ->
+            val selected = i == current
+            val fill by animateColorAsState(if (selected) scheme.onSurface.copy(alpha = 0.14f) else Color.Transparent, label = "tab")
+            Text(
+                tab.label,
+                Modifier.clip(RoundedCornerShape(18.dp)).background(fill)
+                    .combinedClickable(onClickLabel = "Show ${tab.label}", onLongClickLabel = "Change ${tab.label}", onClick = { onPick(i) }, onLongClick = { onHold(tab) })
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+            )
+        }
+        Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClickLabel = "Add a tab", onClick = onAdd), Alignment.Center) {
+            Icon(Icons.Outlined.Add, "Add a tab", tint = scheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun TabMenu(tab: DrawerTab, onDismiss: () -> Unit, onRename: (Int) -> Unit, onChoose: (Int) -> Unit, change: ((Settings) -> Settings) -> Unit) {
+    val rows = buildList<Pair<String, () -> Unit>> {
+        when (tab) {
+            is DrawerTab.Custom -> {
+                val i = tab.index
+                add("Rename" to { onRename(i) })
+                add("Choose apps" to { onChoose(i) })
+                add("Move left" to { change { s -> s.copy(customTabs = s.customTabs.toMutableList().apply { if (i > 0) add(i - 1, removeAt(i)) }) } })
+                add("Move right" to { change { s -> s.copy(customTabs = s.customTabs.toMutableList().apply { if (i < lastIndex) add(i + 1, removeAt(i)) }) } })
+                add("Delete tab" to { change { s -> s.copy(customTabs = s.customTabs.filterIndexed { j, _ -> j != i }) } })
+            }
+            is DrawerTab.Work -> add("Hide the Work tab" to { change { it.copy(workTab = false) } })
+            is DrawerTab.Private -> add("Hide the Private tab" to { change { it.copy(privateTab = false) } })
+            is DrawerTab.Group -> add("Hide category tabs" to { change { it.copy(drawerCategories = false) } })
+            is DrawerTab.All -> Unit
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tab.label) },
+        text = {
+            Column {
+                if (rows.isEmpty()) Text("All always comes first. Hold any other tab to change it, or tap + to add one.")
+                rows.forEach { (label, act) ->
+                    Text(
+                        label,
+                        Modifier.fillMaxWidth().clickable { act(); onDismiss() }.padding(vertical = 14.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun TabNameDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { OutlinedTextField(name, { name = it.take(24) }, singleLine = true, label = { Text("Name") }) },
+        confirmButton = { TextButton({ if (name.isNotBlank()) onSave(name.trim()) }, enabled = name.isNotBlank()) { Text("Save") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun ChooseApps(title: String, apps: List<AppEntry>, chosen: Set<AppKey>, onDismiss: () -> Unit, onSave: (List<AppKey>) -> Unit) {
+    var picked by remember { mutableStateOf(chosen) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Apps in $title") },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                items(apps, key = { it.key.raw }) { app ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { picked = if (app.key in picked) picked - app.key else picked + app.key }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(app.key in picked, null)
+                        IconImage(rememberIcon(app), 32.dp)
+                        Text(app.label, Modifier.padding(start = 12.dp), maxLines = 1)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ onSave(apps.map { it.key }.filter { it in picked }) }) { Text("Save") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

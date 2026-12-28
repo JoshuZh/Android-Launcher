@@ -52,7 +52,7 @@ data class Drag(
 )
 
 sealed interface DropTarget {
-    data class ToCell(val cell: Cell, val accepted: Boolean) : DropTarget
+    data class ToCell(val cell: Cell, val accepted: Boolean, val w: Int = 1, val h: Int = 1) : DropTarget
     data object Remove : DropTarget
     data object Uninstall : DropTarget
 }
@@ -250,21 +250,31 @@ class HomeState(val launcher: Launcher, private val scope: CoroutineScope) {
             return if (canUninstall && now.at.x > screenWidth / 2) DropTarget.Uninstall else DropTarget.Remove
         }
         val layout = launcher.layout.value
-        val single = now.w == 1 && now.h == 1
+        // Apps, folders and shortcuts are icons: one cell in the dock, layout.span cells each way on a page.
+        val icon = when (val held = now.held) {
+            is Held.Placed -> held.item is AppItem || held.item is FolderItem || held.item is ShortcutItem
+            else -> true
+        }
+        val inDock = icon && dockBounds.contains(now.at)
+        val w = if (icon) layout.iconSize(if (inDock) DOCK else page) else now.w
+        val h = if (icon) layout.iconSize(if (inDock) DOCK else page) else now.h
         val cell = when {
-            single && dockBounds.contains(now.at) -> cellAt(now.at, dockBounds, DOCK, layout.dockCols, 1)
-            single -> cellAt(now.at, gridBounds, page, layout.cols, layout.rows)
+            inDock -> cellAt(now.at, dockBounds, DOCK, layout.dockCols, 1)
+            w == 1 && h == 1 -> cellAt(now.at, gridBounds, page, layout.cols, layout.rows)
             else -> {
-                val corner = now.at - now.grab - gridBounds.topLeft
+                val cellW = gridBounds.width / layout.cols
+                val cellH = gridBounds.height / layout.rows
+                // Icons are centred on the finger; widgets keep the spot where they were picked up.
+                val corner = if (icon) now.at - gridBounds.topLeft - Offset(cellW * w / 2f, cellH * h / 2f) else now.at - now.grab - gridBounds.topLeft
                 Cell(
                     page,
-                    (corner.x / (gridBounds.width / layout.cols)).roundToInt().coerceIn(0, layout.cols - now.w),
-                    (corner.y / (gridBounds.height / layout.rows)).roundToInt().coerceIn(0, layout.rows - now.h),
+                    (corner.x / cellW).roundToInt().coerceIn(0, layout.cols - w),
+                    (corner.y / cellH).roundToInt().coerceIn(0, layout.rows - h),
                 )
             }
         }
         val movingId = (now.held as? Held.Placed)?.item?.id
-        return DropTarget.ToCell(cell, layout.accepts(cell, now.w, now.h, movingId, now.held.app != null))
+        return DropTarget.ToCell(cell, layout.accepts(cell, w, h, movingId, now.held.app != null), w, h)
     }
 
     private fun cellAt(at: Offset, bounds: Rect, page: Int, cols: Int, rows: Int) = Cell(

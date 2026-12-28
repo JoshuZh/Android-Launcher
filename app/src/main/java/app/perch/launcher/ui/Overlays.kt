@@ -50,6 +50,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -211,7 +212,7 @@ private fun AppMenu(
         val favorite = app in home.layout.favorites
         if (home.settings.homeStyle == HomeStyle.GRID) {
             MenuRow(Icons.Outlined.Home, "Add to home") {
-                act { launcher.layout.update { it.add(state.page) { id -> AppItem(id, app) } } }
+                act { launcher.layout.update { it.add(state.page, it.span, it.span) { id -> AppItem(id, app) } } }
             }
         } else {
             MenuRow(if (favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder, if (favorite) "Remove favourite" else "Add to favourites") {
@@ -223,6 +224,16 @@ private fun AppMenu(
             }
         }
         MenuRow(Icons.Outlined.Category, "Change category") { act { state.recategorising = app } }
+        home.settings.customTabs.forEachIndexed { i, tab ->
+            val inTab = app in tab.apps
+            MenuRow(Icons.Outlined.BookmarkBorder, if (inTab) "Remove from ${tab.name}" else "Add to ${tab.name}") {
+                act {
+                    launcher.settings.update { s ->
+                        s.copy(customTabs = s.customTabs.mapIndexed { j, t -> if (j != i) t else t.copy(apps = if (inTab) t.apps - app else t.apps + app) })
+                    }
+                }
+            }
+        }
         val isPrivate = app in home.settings.privateApps
         MenuRow(Icons.Outlined.Lock, if (isPrivate) "Remove from Private" else "Move to Private") {
             act {

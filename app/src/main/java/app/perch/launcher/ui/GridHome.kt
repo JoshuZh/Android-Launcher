@@ -210,13 +210,13 @@ private fun DragTicks(state: HomeState) {
 @Composable
 private fun rememberWiggle(): State<Float> {
     val wiggle = rememberInfiniteTransition(label = "wiggle")
-    return wiggle.animateFloat(0f, 1f, infiniteRepeatable(tween(280, easing = LinearEasing)), label = "wiggle")
+    return wiggle.animateFloat(0f, 1f, infiniteRepeatable(tween(240, easing = LinearEasing)), label = "wiggle")
 }
 
 private fun wobble(clock: Float, seed: Long): Float {
     // Spreads neighbours out of step, so the screen shimmers rather than rocking as one.
     val phase = ((seed * 2654435761L) and 0xFFFF).toFloat() / 65536f
-    return sin((clock + phase) * 2f * PI.toFloat()) * 1.6f
+    return sin((clock + phase) * 2f * PI.toFloat()) * 2.8f
 }
 
 @Composable
@@ -238,7 +238,10 @@ private fun CellGrid(home: HomeScope, page: Int, cols: Int, rows: Int, modifier:
     BoxWithConstraints(modifier) {
         val cellW = maxWidth / cols
         val cellH = maxHeight / rows
-        val iconSize = homeIconSize(home.settings, cellW, cellH, page != DOCK && home.settings.homeLabels)
+        val unit = home.layout.iconSize(page)
+        val iconSize = homeIconSize(home.settings, cellW * unit, cellH * unit, page != DOCK && home.settings.homeLabels)
+        // While something is held, faint dots mark every spot on the grid it can snap to.
+        if (home.state.drag != null && page != DOCK) GridDots(cols, rows, home.ink)
         DropHighlight(home.state, page, cellW, cellH)
         val wiggle = if (home.state.drag != null) rememberWiggle() else null
         home.layout.on(page).forEach { placed ->
@@ -262,6 +265,18 @@ fun homeIconSize(settings: Settings, cellW: Dp, cellH: Dp, labelled: Boolean): D
 }
 
 @Composable
+private fun GridDots(cols: Int, rows: Int, ink: Ink) {
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val cw = size.width / cols
+        val ch = size.height / rows
+        val r = 1.6.dp.toPx()
+        for (y in 1 until rows) for (x in 1 until cols) {
+            drawCircle(ink.color.copy(alpha = 0.35f), r, androidx.compose.ui.geometry.Offset(x * cw, y * ch))
+        }
+    }
+}
+
+@Composable
 private fun DropHighlight(state: HomeState, page: Int, cellW: Dp, cellH: Dp) {
     val target by remember(page) {
         derivedStateOf { (state.dropTarget() as? DropTarget.ToCell)?.takeIf { it.cell.page == page } }
@@ -272,7 +287,7 @@ private fun DropHighlight(state: HomeState, page: Int, cellW: Dp, cellH: Dp) {
     val color = if (spot.accepted) Color.White else Color(0xFFFF8A80)
     val shape = RoundedCornerShape(18.dp)
     Box(
-        Modifier.offset(cellW * spot.cell.x, cellH * spot.cell.y).size(cellW * drag.w, cellH * drag.h).padding(3.dp)
+        Modifier.offset(cellW * spot.cell.x, cellH * spot.cell.y).size(cellW * spot.w, cellH * spot.h).padding(3.dp)
             .background(color.copy(alpha = 0.18f), shape).border(1.5.dp, color.copy(alpha = 0.7f), shape),
     )
 }

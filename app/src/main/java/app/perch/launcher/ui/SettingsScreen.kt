@@ -118,8 +118,9 @@ private fun MainSettings(
         Heading("Home screen")
         Choice("Style", settings.homeStyle, HomeStyle.entries, { it.label }) { v -> change { it.copy(homeStyle = v) } }
         if (settings.homeStyle == HomeStyle.GRID) {
-            Stepper("Columns", layout.cols, 3..7) { v -> launcher.layout.update { it.regrid(cols = v) } }
-            Stepper("Rows", layout.rows, 4..9) { v -> launcher.layout.update { it.regrid(rows = v) } }
+            Stepper("Columns", layout.cols / layout.span, 3..7) { v -> launcher.layout.update { it.regrid(cols = v * it.span) } }
+            Stepper("Rows", layout.rows / layout.span, 4..9) { v -> launcher.layout.update { it.regrid(rows = v * it.span) } }
+            Toggle("Fine grid", "Half-size spots, so icons can sit between the usual places and widgets resize in half steps", layout.span == 2) { v -> launcher.layout.update { it.refine(v) } }
             Stepper("Dock icons", layout.dockCols, 3..7) { v -> launcher.layout.update { it.regrid(dockCols = v) } }
             Toggle("App names", null, settings.homeLabels) { v -> change { it.copy(homeLabels = v) } }
             Toggle("Dock background", "Off lets the dock blend into the wallpaper", settings.dockBackground) { v -> change { it.copy(dockBackground = v) } }
@@ -142,13 +143,17 @@ private fun MainSettings(
             { it?.label ?: "None" },
             note = if (packs.isEmpty()) "Install any icon pack made for Nova or ADW and it will show up here" else null,
         ) { v -> change { it.copy(iconPack = v?.pkg) } }
-        if (Build.VERSION.SDK_INT >= 33) {
-            Toggle("Themed icons", "Tint icons that support it to match the wallpaper", settings.themedIcons) { v -> change { it.copy(themedIcons = v) } }
+        Toggle("Tinted icons", "Every icon takes on the wallpaper’s colours, keeping a hint of its own", settings.themedIcons) { v -> change { it.copy(themedIcons = v) } }
+        Toggle("Simple icons", "Flattens busy icon backgrounds to one colour", settings.simpleIcons) { v -> change { it.copy(simpleIcons = v) } }
+        if (!settings.themedIcons && settings.matchWallpaper) {
+            Range("Blend icons with wallpaper", settings.iconBlend, 0f..0.5f, { "${(it * 200).roundToInt()}%" }) { v -> change { it.copy(iconBlend = v) } }
         }
 
         Heading("App drawer")
         Stepper("Columns", settings.drawerCols, 3..7) { v -> change { it.copy(drawerCols = v) } }
         Toggle("Sort into categories", "Adds a tab for each kind of app", settings.drawerCategories) { v -> change { it.copy(drawerCategories = v) } }
+        Toggle("Work tab", "Shows apps from your work profile on their own", settings.workTab) { v -> change { it.copy(workTab = v) } }
+        Toggle("Private tab", "Apps that open only after your screen lock", settings.privateTab) { v -> change { it.copy(privateTab = v) } }
         Toggle("Suggestions", "Shows the apps you open most in the top row", settings.drawerSuggestions) { v -> change { it.copy(drawerSuggestions = v) } }
         Toggle("Open the keyboard straight away", null, settings.drawerKeyboard) { v -> change { it.copy(drawerKeyboard = v) } }
         Range("Background", settings.drawerOpacity, 0.4f..1f, { "${(it * 100).roundToInt()}% solid" }) { v -> change { it.copy(drawerOpacity = v) } }

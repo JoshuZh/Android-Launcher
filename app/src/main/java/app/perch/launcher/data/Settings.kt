@@ -34,6 +34,10 @@ enum class GestureAction(val label: String) {
     APP("Open an app"),
 }
 
+/** A drawer tab of your own, holding the apps you put in it. */
+@Serializable
+data class CustomTab(val name: String, val apps: List<AppKey> = emptyList())
+
 @Serializable
 data class Gesture(val action: GestureAction, val app: AppKey? = null)
 
@@ -44,14 +48,22 @@ data class Settings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val iconScale: Float = 1f,
     val iconShape: IconShape = IconShape.SQUIRCLE,
+    /** Flattens busy icon backgrounds to one colour. */
+    val simpleIcons: Boolean = true,
+    /** How strongly icons take on the wallpaper colour when they aren't tinted, 0 to 0.5. */
+    val iconBlend: Float = 0.18f,
     val iconPack: String? = null,
-    val themedIcons: Boolean = false,
+    val themedIcons: Boolean = true,
     val homeLabels: Boolean = true,
     val dockBackground: Boolean = false,
     val pageDots: Boolean = false,
     /** How far the dock sits above or below its normal place, in dp. Negative is lower. */
     val dockLift: Int = -10,
-    val preset: ThemePreset = ThemePreset.PERCH,
+    val preset: ThemePreset = ThemePreset.TINTED,
+    /** Your own drawer tabs, in the order they show after All. */
+    val customTabs: List<CustomTab> = emptyList(),
+    val workTab: Boolean = true,
+    val privateTab: Boolean = true,
     /** Tints glass widgets and the dock with the wallpaper's own colour, and picks text colours that read on it. */
     val matchWallpaper: Boolean = true,
     /** Kept out of the home screen, search and suggestions, and shown in the drawer's Private tab once unlocked. */
