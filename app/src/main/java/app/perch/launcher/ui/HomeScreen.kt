@@ -28,6 +28,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.perch.launcher.data.AppKey
@@ -63,6 +64,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, ink: Ink, isDefaultHome: 
     }
     val home = HomeScope(state, settings, layout, byKey, dots, ink, actions::open, openShortcut)
 
+    val drawerOpen = state.drawer.targetValue > 0.5f
     var bannerDismissed by remember { mutableStateOf(false) }
     var height by remember { mutableFloatStateOf(0f) }
 
@@ -84,9 +86,10 @@ fun HomeScreen(state: HomeState, actions: HomeActions, ink: Ink, isDefaultHome: 
                 scaleX = 1f - 0.06f * open
                 scaleY = scaleX
             }
+            .hiddenFromScreenReaders(drawerOpen)
         if (settings.homeStyle == HomeStyle.GRID) GridHome(home, surface) else ListHome(home, visible, surface)
 
-        Drawer(home, visible, usage, height)
+        Drawer(home, visible, usage, height, Modifier.hiddenFromScreenReaders(!drawerOpen))
 
         state.openFolder?.let { id -> layout.folder(id)?.let { FolderOverlay(home, it) } }
         state.resizing?.let { ResizeOverlay(home, it) }
@@ -121,6 +124,9 @@ fun HomeScreen(state: HomeState, actions: HomeActions, ink: Ink, isDefaultHome: 
         }
     }
 }
+
+/** The home screen and drawer are both always there, so only the one in use may be read out. */
+private fun Modifier.hiddenFromScreenReaders(hidden: Boolean) = if (hidden) clearAndSetSemantics {} else this
 
 /**
  * Watches every touch before the rest of the screen does. Once a held item starts to move, this takes
@@ -160,6 +166,8 @@ private fun Modifier.homeGestures(
     val onDoubleTap by rememberUpdatedState { state.run(doubleTap, toSettings) }
     val onPinch by rememberUpdatedState { state.run(pinch, toSettings) }
     var pulled by remember { mutableFloatStateOf(0f) }
+    // Tracked here because a quick flick can end before the drawer has drawn its first movement.
+    var movingDrawer by remember { mutableStateOf(false) }
     return this
         .pointerInput(state) {
             detectTapGestures(onDoubleTap = { onDoubleTap() }, onLongPress = { state.sheet = Sheet.HOME_MENU })
@@ -184,7 +192,8 @@ private fun Modifier.homeGestures(
         }
         .draggable(
             rememberDraggableState { by ->
-                if (by < 0 || state.drawer.value > 0f) {
+                if (movingDrawer || by < 0) {
+                    movingDrawer = true
                     if (height > 0) state.moveDrawer(-by / height)
                 } else {
                     pulled += by
@@ -196,7 +205,10 @@ private fun Modifier.homeGestures(
             },
             Orientation.Vertical,
             enabled = state.resizing == null,
-            onDragStarted = { pulled = 0f },
-            onDragStopped = { velocity -> if (state.drawer.value > 0f) state.settleDrawer(velocity) },
+            onDragStarted = {
+                pulled = 0f
+                movingDrawer = state.drawer.value > 0f
+            },
+            onDragStopped = { velocity -> if (movingDrawer) state.settleDrawer(velocity) },
         )
 }

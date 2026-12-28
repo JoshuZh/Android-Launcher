@@ -48,8 +48,13 @@ class AppRepository(private val context: Context, private val scope: CoroutineSc
 
     fun start() {
         launcherApps.registerCallback(callback, Handler(Looper.getMainLooper()))
-        scope.launch(Dispatchers.IO) { for (tick in refresh) state.value = load() }
+        scope.launch(Dispatchers.IO) { for (tick in refresh) publish(load()) }
         refresh.trySend(Unit)
+    }
+
+    /** Replaces the list of installed apps. */
+    internal fun publish(apps: List<AppEntry>) {
+        state.value = apps
     }
 
     fun serial(user: UserHandle) = users.getSerialNumberForUser(user)

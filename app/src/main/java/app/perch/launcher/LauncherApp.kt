@@ -47,7 +47,7 @@ val LocalLauncher = staticCompositionLocalOf<Launcher> { error("No launcher prov
 /** The parts of the launcher that outlive any one screen. */
 class Launcher(private val app: Application) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val repository = AppRepository(app, scope)
+    internal val repository = AppRepository(app, scope)
 
     val settings = JsonStore(File(app.filesDir, "settings.json"), Settings.serializer(), ::Settings, scope)
     val layout = JsonStore(File(app.filesDir, "layout.json"), HomeLayout.serializer(), ::HomeLayout, scope)
@@ -130,7 +130,7 @@ class Launcher(private val app: Application) {
         val personal = installed.filter { !it.isWork && it.key.pkg != app.packageName }
         val dock = StarterApps.dock(app, personal)
         val rest = StarterApps.home(personal, dock)
-        var layout = HomeLayout(favorites = dock + rest).place(Cell(0, 0, 0), 4, 2) { ClockItem(it) }
+        var layout = HomeLayout(dockCols = dock.size.coerceIn(3, 5), favorites = dock + rest).place(Cell(0, 0, 0), 4, 2) { ClockItem(it) }
         dock.forEachIndexed { x, key -> layout = layout.place(Cell(DOCK, x, 0)) { AppItem(it, key) } }
         rest.forEachIndexed { i, key ->
             val cell = Cell(0, i % layout.cols, layout.rows - 1 - i / layout.cols)

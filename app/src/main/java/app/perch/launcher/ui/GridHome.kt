@@ -40,6 +40,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -259,7 +260,7 @@ fun Clock(ink: Ink, onHold: (Rect) -> Unit, modifier: Modifier = Modifier, align
     val system = LocalLauncher.current.system
     val now = rememberNow()
     val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "H:mm" else "h:mm"
-    val locale = context.resources.configuration.locales[0]
+    val locale = LocalConfiguration.current.locales[0]
     val time = java.text.SimpleDateFormat(pattern, locale).format(now)
     val date = java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale).format(now)
     Column(
