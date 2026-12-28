@@ -130,7 +130,7 @@ class Launcher(private val app: Application) {
         val personal = installed.filter { !it.isWork && it.key.pkg != app.packageName }
         val dock = StarterApps.dock(app, personal)
         val rest = StarterApps.home(personal, dock)
-        var layout = HomeLayout(dockCols = dock.size.coerceIn(3, 4), favorites = dock + rest).place(Cell(0, 0, 0), 4, 2) { ClockItem(it) }
+        var layout = HomeLayout(dockCols = dock.size.coerceIn(3, 5), favorites = dock + rest).place(Cell(0, 0, 0), 4, 1) { ClockItem(it) }
         dock.forEachIndexed { x, key -> layout = layout.place(Cell(DOCK, x, 0)) { AppItem(it, key) } }
         rest.forEachIndexed { i, key ->
             val cell = Cell(0, i % layout.cols, layout.rows - 1 - i / layout.cols)
@@ -155,7 +155,7 @@ private object StarterApps {
             apps.firstOrNull { it.key.pkg == pkg }?.key
         }
         val store = apps.firstOrNull { it.key.pkg == "com.android.vending" }?.key
-        return (chosen + listOfNotNull(store)).distinct().take(4)
+        return (chosen + listOfNotNull(store)).distinct().take(5)
     }
 
     fun home(apps: List<AppEntry>, dock: List<AppKey>): List<AppKey> {

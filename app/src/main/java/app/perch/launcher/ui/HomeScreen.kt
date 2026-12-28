@@ -104,7 +104,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, ink: Ink, isDefaultHome: 
             Sheet.WIDGETS -> WidgetSheet(
                 home,
                 addClock = {
-                    launcher.layout.update { it.add(state.page, 4, 2, ::ClockItem) }
+                    launcher.layout.update { it.add(state.page, 4, 1, ::ClockItem) }
                     state.sheet = null
                 },
                 add = { info ->

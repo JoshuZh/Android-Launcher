@@ -146,7 +146,7 @@ fun GridHome(home: HomeScope, modifier: Modifier = Modifier) {
         ) { page ->
             CellGrid(home, page, home.layout.cols, home.layout.rows, Modifier.fillMaxSize())
         }
-        PageDots(pageCount, pager.currentPage, home.ink, Modifier.align(Alignment.CenterHorizontally))
+        if (home.settings.pageDots) PageDots(pageCount, pager.currentPage, home.ink, Modifier.align(Alignment.CenterHorizontally))
         Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp).then(if (home.settings.dockBackground) Modifier.glass(home.ink) else Modifier)) {
             CellGrid(
                 home, DOCK, home.layout.dockCols, 1,
@@ -275,7 +275,7 @@ private fun PlacedItem(home: HomeScope, placed: Placed, iconSize: Dp, labels: Bo
             val icon = rememberShortcutIcon(item)
             IconCell(item.label, home.ink, { home.openShortcut(item, it) }, hold, fill, labels) { IconImage(icon, iconSize, it) }
         }
-        is ClockItem -> Clock(home.ink, hold, fill)
+        is ClockItem -> Clock(home.ink, hold, fill, compact = placed.h == 1)
         is WidgetItem -> WidgetView(item, hold, fill)
     }
 }
@@ -313,7 +313,14 @@ fun rememberNow(): Date {
 }
 
 @Composable
-fun Clock(ink: Ink, onHold: (Rect) -> Unit, modifier: Modifier = Modifier, alignment: Alignment.Horizontal = Alignment.CenterHorizontally) {
+fun Clock(
+    ink: Ink,
+    onHold: (Rect) -> Unit,
+    modifier: Modifier = Modifier,
+    alignment: Alignment.Horizontal = Alignment.CenterHorizontally,
+    /** One row high: a small time and date set to the left, leaving the rest of the screen for apps and widgets. */
+    compact: Boolean = false,
+) {
     val context = LocalContext.current
     val system = LocalLauncher.current.system
     val now = rememberNow()
@@ -322,15 +329,19 @@ fun Clock(ink: Ink, onHold: (Rect) -> Unit, modifier: Modifier = Modifier, align
     val time = java.text.SimpleDateFormat(pattern, locale).format(now)
     val date = java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale).format(now)
     Column(
-        modifier.holdable("clock", onClick = { system.openClock() }, onHold = onHold),
-        horizontalAlignment = alignment,
+        modifier.holdable("clock", onClick = { system.openClock() }, onHold = onHold).then(if (compact) Modifier.padding(start = 14.dp) else Modifier),
+        horizontalAlignment = if (compact) Alignment.Start else alignment,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(time, style = TextStyle(ink.color, 68.sp, FontWeight.Light, lineHeight = 72.sp, letterSpacing = (-2).sp, shadow = ink.shadow))
+        Text(
+            time,
+            style = if (compact) TextStyle(ink.color, 34.sp, FontWeight.Normal, lineHeight = 38.sp, letterSpacing = (-0.5).sp, shadow = ink.shadow)
+            else TextStyle(ink.color, 68.sp, FontWeight.Light, lineHeight = 72.sp, letterSpacing = (-2).sp, shadow = ink.shadow),
+        )
         Text(
             date,
             Modifier.clickable(interactionSource = null, indication = null, onClickLabel = "Open calendar") { system.openCalendar() },
-            style = TextStyle(ink.color, 16.sp, FontWeight.Medium, shadow = ink.shadow),
+            style = TextStyle(ink.color, if (compact) 14.sp else 16.sp, FontWeight.Medium, shadow = ink.shadow),
         )
     }
 }

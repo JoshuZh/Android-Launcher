@@ -4,7 +4,7 @@ An Android home launcher with two styles: a customisable icon grid (in the spiri
 
 ## What it does
 
-- **Icon grid:** pages, a frosted dock, drag and drop, folders, widgets you can resize, grid from 3×4 to 7×9
+- **Icon grid:** pages, a dock that blends into the wallpaper (or sits on a frosted panel), drag and drop, folders, widgets you can resize, a small or large clock, grid from 3×4 to 7×9
 - **Minimal list:** up to eight favourites, plus an alphabet rail for everything else
 - **App drawer:** swipe up; apps are sorted into categories on the phone itself, with your most used on top
 - **Search:** tolerates a typo, matches initials (`ym` finds YouTube Music), does sums, hands off to the web or app store

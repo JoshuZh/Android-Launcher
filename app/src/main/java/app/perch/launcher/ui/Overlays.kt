@@ -99,6 +99,7 @@ import app.perch.launcher.LocalLauncher
 import app.perch.launcher.data.AppItem
 import app.perch.launcher.data.AppKey
 import app.perch.launcher.data.Category
+import app.perch.launcher.data.ClockItem
 import app.perch.launcher.data.FolderItem
 import app.perch.launcher.data.HomeStyle
 import app.perch.launcher.data.ShortcutItem
@@ -144,7 +145,7 @@ fun ItemMenuOverlay(home: HomeScope, menu: ItemMenu, openShortcut: (ShortcutInfo
                 val app = menu.held.app
                 if (app != null) AppMenu(home, menu, app, act, openShortcut)
                 when (item) {
-                    is WidgetItem -> MenuRow(Icons.Outlined.AspectRatio, "Resize") { act { state.resizing = item.id } }
+                    is WidgetItem, is ClockItem -> MenuRow(Icons.Outlined.AspectRatio, "Resize") { act { state.resizing = item.id } }
                     is FolderItem -> MenuRow(Icons.Outlined.Edit, "Open and rename") { act { state.openFolder = item.id } }
                     else -> Unit
                 }
