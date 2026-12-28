@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
  * when Perch starts, so the effect only ever answers the moment of plugging in.
  */
 @Composable
-fun ChargingGlow(enabled: Boolean, reduceMotion: Boolean) {
+fun ChargingGlow(enabled: Boolean, reduceMotion: Boolean, showNote: Boolean = true) {
     val battery by rememberBattery()
     var seen by remember { mutableStateOf<Boolean?>(null) }
     var note by remember { mutableStateOf(false) }
@@ -54,7 +54,7 @@ fun ChargingGlow(enabled: Boolean, reduceMotion: Boolean) {
         val was = seen
         seen = battery.charging
         if (!enabled || was != false || !battery.charging) return@LaunchedEffect
-        note = true
+        note = showNote
         if (!reduceMotion) {
             launch {
                 rise.snapTo(0f)

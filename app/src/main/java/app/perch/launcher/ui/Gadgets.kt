@@ -108,6 +108,15 @@ data class GadgetText(val color: Color, val family: FontFamily, val weight: Font
 
 private val LocalGadgetText = staticCompositionLocalOf { GadgetText(Color.White, FontFamily.Default, null, null) }
 
+/** How much bigger or smaller a widget's text is than at its usual size, so it fits the spot it's been given. */
+private val LocalGadgetScale = staticCompositionLocalOf { 1f }
+
+/** Scale for a widget [w] by [h] whole spots, against the kind's usual size: gentle, so text never gets tiny or huge. */
+internal fun gadgetScale(kind: GadgetKind, w: Float, h: Float): Float {
+    val ratio = minOf(w / kind.w, h / kind.h)
+    return kotlin.math.sqrt(ratio.coerceAtLeast(0.01f)).coerceIn(0.72f, 1.5f)
+}
+
 @Composable
 fun GadgetCard(home: HomeScope, item: GadgetItem, w: Int, h: Int, onHold: (Rect) -> Unit, modifier: Modifier = Modifier) {
     GadgetFrame(home.ink, item.style, item.kind.label, gadgetClick(home, item.id, item.kind), onHold, modifier) {
@@ -221,6 +230,7 @@ private fun GText(
     align: TextAlign? = null,
 ) {
     val t = LocalGadgetText.current
+    val size = size * LocalGadgetScale.current
     Text(
         text,
         modifier,
@@ -263,6 +273,14 @@ fun rememberBattery(): State<Battery> {
 
 @Composable
 private fun GadgetBody(home: HomeScope, id: Long, kind: GadgetKind, note: String, w: Int, h: Int, onHold: (Rect) -> Unit) {
+    val span = home.layout.span.toFloat()
+    CompositionLocalProvider(LocalGadgetScale provides gadgetScale(kind, w / span, h / span)) {
+        GadgetFace(home, id, kind, note, w, h, onHold)
+    }
+}
+
+@Composable
+private fun GadgetFace(home: HomeScope, id: Long, kind: GadgetKind, note: String, w: Int, h: Int, onHold: (Rect) -> Unit) {
     when (kind) {
         GadgetKind.DIGITAL_CLOCK -> DigitalClock(h)
         GadgetKind.ANALOG_CLOCK -> AnalogClock()
@@ -404,9 +422,10 @@ private fun BatteryFace(w: Int, h: Int) {
         else -> null
     }
     // One rounded bar per device, filled to its charge, the way Android's own batteries widget looks.
+    // A one-row widget shows just the phone; a narrow one leaves out the words.
     val rows = buildList {
-        add(BarRow(Icons.Rounded.Smartphone, level, battery.charging, note))
-        gadgets.take(3).forEach { add(BarRow(gadgetIcon(it.type), it.level, false, if (it.level < 0) it.name else null)) }
+        add(BarRow(Icons.Rounded.Smartphone, level, battery.charging, note.takeIf { w > 2 }))
+        if (h >= 2) gadgets.take(if (h >= 3) 3 else 2).forEach { add(BarRow(gadgetIcon(it.type), it.level, false, if (it.level < 0 && w > 2) it.name else null)) }
     }
     val scheme = MaterialTheme.colorScheme
     val tones = listOf(
@@ -417,14 +436,14 @@ private fun BatteryFace(w: Int, h: Int) {
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) launcher.gadgets.start()
     }
-    val showAsk = !launcher.gadgets.allowed() && h >= 2 && rows.size == 1
+    val showAsk = !launcher.gadgets.allowed() && h >= 2 && w > 2 && rows.size == 1
     Column(Modifier.fillMaxSize().padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rows.forEachIndexed { i, row ->
             val (fill, on) = when {
                 row.level in 0..15 && !row.charging -> scheme.errorContainer to scheme.onErrorContainer
                 else -> tones[i % tones.size]
             }
-            LevelBar(row, fill, on, Modifier.fillMaxWidth().weight(1f).heightIn(max = 72.dp))
+            LevelBar(row, fill, on, Modifier.fillMaxWidth().weight(1f).heightIn(max = 88.dp))
         }
         if (showAsk) {
             Text(
@@ -444,20 +463,21 @@ private class BarRow(val icon: ImageVector, val level: Int, val charging: Boolea
 private fun LevelBar(row: BarRow, fill: Color, on: Color, modifier: Modifier) {
     val rest = lerp(fill, Color.Black, 0.55f)
     val shape = RoundedCornerShape(20.dp)
+    val k = LocalGadgetScale.current
     Box(
         modifier.clip(shape).background(rest).drawBehind {
             if (row.level > 0) drawRect(fill, size = size.copy(width = size.width * row.level.coerceAtMost(100) / 100f))
         }.padding(horizontal = 16.dp),
     ) {
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (row.charging) Icons.Rounded.Bolt else row.icon, if (row.charging) "Charging" else null, Modifier.size(22.dp), tint = on)
+            Icon(if (row.charging) Icons.Rounded.Bolt else row.icon, if (row.charging) "Charging" else null, Modifier.size(22.dp * k), tint = on)
             if (row.note != null) {
-                Text(row.note, Modifier.padding(start = 10.dp).weight(1f), color = on.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(row.note, Modifier.padding(start = 10.dp).weight(1f), color = on.copy(alpha = 0.85f), fontSize = 13.sp * k, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else {
                 Spacer(Modifier.weight(1f))
             }
             // Plain, fairly heavy numbers, easy to read at a glance.
-            Text(if (row.level >= 0) "${row.level}%" else "–", color = on, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(if (row.level >= 0) "${row.level}%" else "–", color = on, fontSize = 19.sp * k, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }

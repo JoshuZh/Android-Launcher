@@ -100,6 +100,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import app.perch.launcher.LocalLauncher
 import app.perch.launcher.data.AppItem
@@ -156,8 +157,8 @@ fun ItemMenuOverlay(home: HomeScope, menu: ItemMenu, openShortcut: (ShortcutInfo
                 when (item) {
                     is WidgetItem, is ClockItem -> MenuRow(Icons.Outlined.AspectRatio, "Resize") { act { state.resizing = item.id } }
                     is GadgetItem, is StackItem -> {
-                        MenuRow(Icons.Outlined.Edit, "Edit widget") { act { state.editing = item.id } }
                         MenuRow(Icons.Outlined.AspectRatio, "Resize") { act { state.resizing = item.id } }
+                        MenuRow(Icons.Outlined.Edit, "Edit widget") { act { state.editing = item.id } }
                     }
                     is FolderItem -> MenuRow(Icons.Outlined.Edit, "Open and rename") { act { state.openFolder = item.id } }
                     else -> Unit
@@ -422,6 +423,16 @@ fun ResizeOverlay(home: HomeScope, id: Long) {
             Triple(left + width, top + height / 2, "right"),
             Triple(left + width / 2, top, "top"),
             Triple(left + width / 2, top + height, "bottom"),
+            // The corner changes both at once, the quickest way to make a widget bigger or smaller.
+            Triple(left + width, top + height, "corner"),
+        )
+        // The size in whole spots, so it's clear what each drag does.
+        val span = home.layout.span
+        fun spots(n: Int) = if (n % span == 0) "${n / span}" else "%.1f".format(n.toFloat() / span)
+        Text(
+            "${spots(placed.w)} × ${spots(placed.h)}",
+            Modifier.offset(left, (top - 40.dp).coerceAtLeast(8.dp)).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
         )
         handles.forEach { (x, y, side) ->
             Box(
@@ -439,15 +450,26 @@ fun ResizeOverlay(home: HomeScope, id: Long) {
                                 "left" -> it.resize(id, now.x + dx, now.y, now.w - dx, now.h)
                                 "right" -> it.resize(id, now.x, now.y, now.w + dx, now.h)
                                 "top" -> it.resize(id, now.x, now.y + dy, now.w, now.h - dy)
+                                // Both ways if there's room, otherwise whichever way still fits.
+                                "corner" -> it.resize(id, now.x, now.y, now.w + dx, now.h + dy).takeIf { l -> l != it }
+                                    ?: it.resize(id, now.x, now.y, now.w + dx, now.h).takeIf { l -> l != it }
+                                    ?: it.resize(id, now.x, now.y, now.w, now.h + dy)
                                 else -> it.resize(id, now.x, now.y, now.w, now.h + dy)
                             }
                         }
                         // Count further movement from the new edge, once it has actually moved.
-                        if (after != before) moved -= if (side == "left" || side == "right") Offset(dx * cellW, 0f) else Offset(0f, dy * cellH)
+                        if (after != before) {
+                            val was = before.find(id)!!
+                            val got = after.find(id)!!
+                            moved -= Offset(if (got.w != was.w) dx * cellW else 0f, if (got.h != was.h) dy * cellH else 0f)
+                        }
                     }
                 },
                 Alignment.Center,
-            ) { Box(Modifier.size(18.dp).background(Color.White, CircleShape).border(3.dp, MaterialTheme.colorScheme.primary, CircleShape)) }
+            ) {
+                if (side == "corner") Box(Modifier.size(26.dp).background(MaterialTheme.colorScheme.primary, CircleShape).border(3.dp, Color.White, CircleShape))
+                else Box(Modifier.size(18.dp).background(Color.White, CircleShape).border(3.dp, MaterialTheme.colorScheme.primary, CircleShape))
+            }
         }
     }
 }

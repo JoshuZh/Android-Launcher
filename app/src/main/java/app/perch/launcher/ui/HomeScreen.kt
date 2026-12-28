@@ -110,7 +110,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, ink: Ink, isDefaultHome: 
         Drawer(home, visible, locked, usage, height, Modifier.hiddenFromScreenReaders(!drawerOpen))
         val context = androidx.compose.ui.platform.LocalContext.current
         val still = remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
-        ChargingGlow(settings.chargingGlow, still)
+        ChargingGlow(settings.chargingGlow, still, showNote = !settings.ownStatusBar)
         if (settings.ownStatusBar) PerchStatusBar(if (state.drawer.value > 0.5f) Ink(MaterialTheme.colorScheme.onSurface, null) else ink, Modifier.align(Alignment.TopCenter))
 
         state.openFolder?.let { id -> layout.folder(id)?.let { FolderOverlay(home, it) } }

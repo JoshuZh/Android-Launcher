@@ -87,3 +87,13 @@ class CleanThemeTest {
         assertEquals(app.perch.launcher.data.CleanSearch, (out.placed.single().item as app.perch.launcher.data.GadgetItem).style)
     }
 }
+
+class WidgetScaleTest {
+    @Test fun textGrowsAndShrinksGentlyWithTheWidget() {
+        val battery = app.perch.launcher.data.GadgetKind.BATTERY
+        assertEquals(1f, app.perch.launcher.ui.gadgetScale(battery, 4f, 2f), 0.001f)
+        assertTrue(app.perch.launcher.ui.gadgetScale(battery, 2f, 2f) < 1f)
+        assertTrue(app.perch.launcher.ui.gadgetScale(battery, 4f, 4f) == 1f)
+        assertTrue(app.perch.launcher.ui.gadgetScale(battery, 1f, 1f) >= 0.72f)
+    }
+}
