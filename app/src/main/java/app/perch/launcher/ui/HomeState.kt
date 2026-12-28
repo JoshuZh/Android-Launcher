@@ -14,6 +14,8 @@ import app.perch.launcher.data.AppKey
 import app.perch.launcher.data.Cell
 import app.perch.launcher.data.DOCK
 import app.perch.launcher.data.FolderItem
+import app.perch.launcher.data.GadgetItem
+import app.perch.launcher.data.StackItem
 import app.perch.launcher.data.Gesture
 import app.perch.launcher.data.GestureAction
 import app.perch.launcher.data.Item
@@ -70,6 +72,8 @@ class HomeState(val launcher: Launcher, private val scope: CoroutineScope) {
     var menu by mutableStateOf<ItemMenu?>(null)
     var sheet by mutableStateOf<Sheet?>(null)
     var resizing by mutableStateOf<Long?>(null)
+    /** The Perch widget or stack being styled. */
+    var editing by mutableStateOf<Long?>(null)
     var renaming by mutableStateOf<AppKey?>(null)
     var recategorising by mutableStateOf<AppKey?>(null)
     var browsingList by mutableStateOf(false)
@@ -135,6 +139,7 @@ class HomeState(val launcher: Launcher, private val scope: CoroutineScope) {
     fun closeTop(): Boolean {
         when {
             menu != null -> menu = null
+            editing != null -> editing = null
             resizing != null -> resizing = null
             sheet != null -> sheet = null
             openFolder != null -> openFolder = null
@@ -148,11 +153,12 @@ class HomeState(val launcher: Launcher, private val scope: CoroutineScope) {
     }
 
     fun goHome() {
-        val nothingOpen = menu == null && resizing == null && sheet == null && openFolder == null &&
+        val nothingOpen = menu == null && resizing == null && editing == null && sheet == null && openFolder == null &&
             drawer.value == 0f && !browsingList
         cancelDrag()
         menu = null
         resizing = null
+        editing = null
         sheet = null
         openFolder = null
         renaming = null
@@ -289,6 +295,8 @@ class HomeState(val launcher: Launcher, private val scope: CoroutineScope) {
         is FolderItem -> item.name
         is ShortcutItem -> item.label
         is WidgetItem -> launcher.widgets.label(item.widgetId) ?: "Widget"
+        is GadgetItem -> item.kind.label
+        is StackItem -> "Smart stack"
         else -> "Clock"
     }
 

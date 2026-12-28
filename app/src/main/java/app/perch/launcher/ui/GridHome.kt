@@ -74,6 +74,8 @@ import app.perch.launcher.data.Cell
 import app.perch.launcher.data.ClockItem
 import app.perch.launcher.data.DOCK
 import app.perch.launcher.data.FolderItem
+import app.perch.launcher.data.GadgetItem
+import app.perch.launcher.data.StackItem
 import app.perch.launcher.data.HomeLayout
 import app.perch.launcher.data.Placed
 import app.perch.launcher.data.Settings
@@ -277,6 +279,8 @@ private fun PlacedItem(home: HomeScope, placed: Placed, iconSize: Dp, labels: Bo
         }
         is ClockItem -> Clock(home.ink, hold, fill, compact = placed.h == 1)
         is WidgetItem -> WidgetView(item, hold, fill)
+        is GadgetItem -> GadgetCard(home, item, placed.w, placed.h, hold, fill)
+        is StackItem -> StackCard(home, item, placed.w, placed.h, hold, fill)
     }
 }
 

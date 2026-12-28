@@ -5,6 +5,8 @@ An Android home launcher with two styles: a customisable icon grid (in the spiri
 ## What it does
 
 - **Icon grid:** pages, a dock that blends into the wallpaper (or sits on a frosted panel), drag and drop, folders, widgets you can resize, a small or large clock, grid from 3×4 to 7×9
+- **Perch widgets:** clock, analog clock, date, month, battery, note, music controls, suggested apps and a search bar. Each one can be styled: background (none, glass or a colour), opacity, text colour, font and corners
+- **Smart stack:** several widgets in one spot. Swipe up and down to flip, or let it turn by itself: music while something plays, the battery while charging or low, and the date, apps or note as the day goes on
 - **Minimal list:** up to eight favourites, plus an alphabet rail for everything else
 - **App drawer:** swipe up; apps are sorted into categories on the phone itself, with your most used on top
 - **Search:** tolerates a typo, matches initials (`ym` finds YouTube Music), does sums, hands off to the web or app store
@@ -42,6 +44,7 @@ Keep `perch.jks` and `keystore.properties` safe and out of git. Android only acc
 | `data/Settings.kt`, `data/JsonStore.kt` | Preferences, and saving them |
 | `apps/` | Installed apps, categories, icon drawing and icon packs |
 | `search/` | Ranking and the calculator |
-| `widgets/`, `system/` | Widget hosting, launching, notification dots, the gesture service |
+| `data/Gadgets.kt`, `ui/Gadgets.kt`, `ui/GadgetEditor.kt` | Perch's own widgets, the smart stack's choice, and the style editor |
+| `widgets/`, `system/` | Widget hosting, launching, notification dots, music and battery, the gesture service |
 | `ui/HomeState.kt` | What is open, held or being dragged |
 | `ui/GridHome.kt`, `ui/ListHome.kt` | The two home styles |

@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.perch.launcher.data.AppKey
 import app.perch.launcher.data.ClockItem
+import app.perch.launcher.data.GadgetItem
+import app.perch.launcher.data.StackItem
+import app.perch.launcher.data.StarterStack
 import app.perch.launcher.data.Gesture
 import app.perch.launcher.data.HomeStyle
 import app.perch.launcher.data.ShortcutItem
@@ -99,12 +102,20 @@ fun HomeScreen(state: HomeState, actions: HomeActions, ink: Ink, isDefaultHome: 
 
         state.openFolder?.let { id -> layout.folder(id)?.let { FolderOverlay(home, it) } }
         state.resizing?.let { ResizeOverlay(home, it) }
+        state.editing?.let { GadgetEditor(home, it) }
         when (state.sheet) {
             Sheet.HOME_MENU -> HomeMenuSheet(home, actions::openSettings)
             Sheet.WIDGETS -> WidgetSheet(
                 home,
                 addClock = {
-                    launcher.layout.update { it.add(state.page, 4, 1, ::ClockItem) }
+                    launcher.layout.update { it.add(state.page, 4, 2, ::ClockItem) }
+                    state.sheet = null
+                },
+                addGadget = { kind ->
+                    launcher.layout.update { l ->
+                        if (kind == null) l.add(state.page, 4, 2) { StackItem(it, StarterStack) }
+                        else l.add(state.page, kind.w, kind.h) { GadgetItem(it, kind) }
+                    }
                     state.sheet = null
                 },
                 add = { info ->

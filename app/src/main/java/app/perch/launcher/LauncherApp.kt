@@ -16,6 +16,8 @@ import app.perch.launcher.data.HomeLayout
 import app.perch.launcher.data.JsonStore
 import app.perch.launcher.data.PerchJson
 import app.perch.launcher.data.Settings
+import app.perch.launcher.data.StackItem
+import app.perch.launcher.data.StarterStack
 import app.perch.launcher.data.Usage
 import app.perch.launcher.data.WidgetItem
 import app.perch.launcher.system.SystemActions
@@ -55,6 +57,8 @@ class Launcher(private val app: Application) {
     val icons = IconLoader(app)
     val widgets = Widgets(app)
     val system = SystemActions(app, repository::user)
+    val nowPlaying = app.perch.launcher.system.NowPlaying(app)
+    val battery = app.perch.launcher.system.BatteryWatch(app)
 
     /** Installed apps with the user's own names and categories applied. Null until loaded. */
     val apps: StateFlow<List<AppEntry>?> = combine(repository.apps, settings.flow) { apps, prefs ->
@@ -131,6 +135,7 @@ class Launcher(private val app: Application) {
         val dock = StarterApps.dock(app, personal)
         val rest = StarterApps.home(personal, dock)
         var layout = HomeLayout(dockCols = dock.size.coerceIn(3, 5), favorites = dock + rest).place(Cell(0, 0, 0), 4, 1) { ClockItem(it) }
+            .place(Cell(0, 0, 1), 4, 2) { StackItem(it, StarterStack) }
         dock.forEachIndexed { x, key -> layout = layout.place(Cell(DOCK, x, 0)) { AppItem(it, key) } }
         rest.forEachIndexed { i, key ->
             val cell = Cell(0, i % layout.cols, layout.rows - 1 - i / layout.cols)

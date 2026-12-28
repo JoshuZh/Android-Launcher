@@ -100,6 +100,9 @@ import app.perch.launcher.data.AppItem
 import app.perch.launcher.data.AppKey
 import app.perch.launcher.data.Category
 import app.perch.launcher.data.ClockItem
+import app.perch.launcher.data.StackItem
+import app.perch.launcher.data.GadgetKind
+import app.perch.launcher.data.GadgetItem
 import app.perch.launcher.data.FolderItem
 import app.perch.launcher.data.HomeStyle
 import app.perch.launcher.data.ShortcutItem
@@ -146,6 +149,10 @@ fun ItemMenuOverlay(home: HomeScope, menu: ItemMenu, openShortcut: (ShortcutInfo
                 if (app != null) AppMenu(home, menu, app, act, openShortcut)
                 when (item) {
                     is WidgetItem, is ClockItem -> MenuRow(Icons.Outlined.AspectRatio, "Resize") { act { state.resizing = item.id } }
+                    is GadgetItem, is StackItem -> {
+                        MenuRow(Icons.Outlined.Edit, "Edit widget") { act { state.editing = item.id } }
+                        MenuRow(Icons.Outlined.AspectRatio, "Resize") { act { state.resizing = item.id } }
+                    }
                     is FolderItem -> MenuRow(Icons.Outlined.Edit, "Open and rename") { act { state.openFolder = item.id } }
                     else -> Unit
                 }
@@ -404,7 +411,7 @@ fun ResizeOverlay(home: HomeScope, id: Long) {
 }
 
 @Composable
-private fun BottomPanel(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun BottomPanel(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Scrim(0.4f, onDismiss)
     Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
         Surface(
@@ -445,7 +452,7 @@ private fun SheetButton(icon: ImageVector, text: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun WidgetSheet(home: HomeScope, addClock: () -> Unit, add: (AppWidgetProviderInfo) -> Unit) {
+fun WidgetSheet(home: HomeScope, addClock: () -> Unit, addGadget: (GadgetKind?) -> Unit, add: (AppWidgetProviderInfo) -> Unit) {
     val state = home.state
     val launcher = LocalLauncher.current
     val groups by produceState<List<WidgetGroup>?>(null) { value = withContext(Dispatchers.IO) { launcher.widgets.available() } }
@@ -454,8 +461,12 @@ fun WidgetSheet(home: HomeScope, addClock: () -> Unit, add: (AppWidgetProviderIn
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 560.dp)) {
             item {
                 Text("Widgets", Modifier.padding(24.dp, 20.dp, 24.dp, 8.dp), style = MaterialTheme.typography.titleLarge)
-                WidgetRow("Clock and date", "4 × 2", null, addClock)
+                Text("Perch widgets", Modifier.padding(24.dp, 8.dp, 24.dp, 0.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                WidgetRow("Smart stack", "4 × 2 · several widgets in one spot that turn by themselves", null) { addGadget(null) }
+                GadgetKind.entries.forEach { kind -> WidgetRow(kind.label, "${kind.w} × ${kind.h} · ${kind.detail}", null) { addGadget(kind) } }
+                WidgetRow("Large clock", "4 × 2", null, addClock)
                 HorizontalDivider(Modifier.padding(horizontal = 24.dp))
+                Text("From your apps", Modifier.padding(24.dp, 12.dp, 24.dp, 0.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 if (groups == null) Text("Loading…", Modifier.padding(24.dp))
                 if (groups?.isEmpty() == true) Text("No installed app offers a widget.", Modifier.padding(24.dp))
             }
