@@ -43,7 +43,7 @@ import kotlinx.coroutines.plus
 /** The home screen. */
 class MainActivity : ComponentActivity(), HomeActions {
     private val launcher by lazy { (application as LauncherApp).launcher }
-    private val state by lazy { HomeState(launcher, lifecycleScope + AndroidUiDispatcher.Main) }
+    internal val state by lazy { HomeState(launcher, lifecycleScope + AndroidUiDispatcher.Main) }
     private val wallpaper by lazy { WallpaperManager.getInstance(this) }
 
     private var ink by mutableStateOf(Ink.OnDark)
@@ -85,11 +85,11 @@ class MainActivity : ComponentActivity(), HomeActions {
                 PerchTheme(settings) {
                     val dark = isDark(settings.theme)
                     val drawerOpen = state.drawer.targetValue > 0.5f
-                    LaunchedEffect(dark, drawerOpen, ink) {
-                        val darkIcons = if (drawerOpen) !dark else ink == Ink.OnLight
+                    val sheetOpen = state.sheet != null
+                    LaunchedEffect(dark, drawerOpen, sheetOpen, ink) {
                         WindowCompat.getInsetsController(window, window.decorView).apply {
-                            isAppearanceLightStatusBars = darkIcons
-                            isAppearanceLightNavigationBars = darkIcons
+                            isAppearanceLightStatusBars = if (drawerOpen) !dark else ink == Ink.OnLight && !sheetOpen
+                            isAppearanceLightNavigationBars = if (drawerOpen || sheetOpen) !dark else ink == Ink.OnLight
                         }
                     }
                     HomeScreen(state, this, ink, isDefaultHome)

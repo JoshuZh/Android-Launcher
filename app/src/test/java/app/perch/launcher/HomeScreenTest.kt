@@ -122,6 +122,25 @@ class HomeScreenTest {
         assertEquals(2, layout.pages)
     }
 
+    @Test fun `a flick that arrives as one big movement still opens and closes the drawer`() {
+        rule.onRoot().performTouchInput {
+            down(Offset(width / 2f, height * 0.6f))
+            moveTo(Offset(width / 2f, height * 0.3f), delayMillis = 200)
+            advanceEventTime(200)
+            up()
+        }
+        settle()
+        assertEquals(1f, rule.activity.state.drawer.value)
+        rule.onRoot().performTouchInput {
+            down(Offset(width / 2f, height * 0.4f))
+            moveTo(Offset(width / 2f, height * 0.7f), delayMillis = 200)
+            advanceEventTime(200)
+            up()
+        }
+        settle()
+        assertEquals(0f, rule.activity.state.drawer.value)
+    }
+
     @Test fun `the hold menu can add, rename, hide and categorise`() {
         openDrawer()
         fun menu(app: String, action: String) {

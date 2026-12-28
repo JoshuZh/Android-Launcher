@@ -88,10 +88,12 @@ class HomeState(val launcher: Launcher, private val scope: CoroutineScope) {
 
     fun openDrawer(search: Boolean = false) {
         focusSearch = search
+        pulledTo = null
         scope.launch { drawer.animateTo(1f, spring(stiffness = 500f)) }
     }
 
     fun closeDrawer() {
+        pulledTo = null
         scope.launch {
             drawer.animateTo(0f, spring(stiffness = 500f))
             query = ""
@@ -99,16 +101,30 @@ class HomeState(val launcher: Launcher, private val scope: CoroutineScope) {
         }
     }
 
+    /**
+     * Where the finger has pulled the drawer to, or null when it isn't being pulled. Kept apart from
+     * [drawer], which catches up on the next frame: a quick flick can be over before then.
+     */
+    var pulledTo: Float? = null
+        private set
+    private var pulledFromOpen = false
+
     fun moveDrawer(by: Float) {
-        scope.launch { drawer.snapTo((drawer.value + by).coerceIn(0f, 1f)) }
+        if (pulledTo == null) pulledFromOpen = drawer.targetValue > 0.5f
+        val to = ((pulledTo ?: drawer.value) + by).coerceIn(0f, 1f)
+        pulledTo = to
+        scope.launch { drawer.snapTo(to) }
     }
 
     /** Finishes a swipe. [velocity] is in pixels a second, negative upwards. */
     fun settleDrawer(velocity: Float) {
+        val at = pulledTo ?: return
+        pulledTo = null
         val open = when {
             velocity < -FLING -> true
             velocity > FLING -> false
-            else -> drawer.value > 0.4f
+            pulledFromOpen -> at > 0.85f
+            else -> at > 0.15f
         }
         if (open) openDrawer(focusSearch || launcher.settings.value.drawerKeyboard) else closeDrawer()
     }

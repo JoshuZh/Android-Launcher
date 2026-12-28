@@ -20,6 +20,7 @@ import kotlinx.serialization.json.Json
 val PerchJson = Json {
     ignoreUnknownKeys = true
     coerceInputValues = true
+    encodeDefaults = true // so a later change of defaults can't rearrange a saved home screen
 }
 
 /** One value held in memory and written to a JSON file whenever it changes. */

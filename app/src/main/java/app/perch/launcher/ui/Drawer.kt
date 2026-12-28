@@ -104,7 +104,7 @@ fun Drawer(home: HomeScope, apps: List<AppEntry>, usage: Usage, height: Float, m
     val pullToClose = remember(height) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource) =
-                if (source == NestedScrollSource.UserInput && available.y < 0 && state.drawer.value < 1f && height > 0) {
+                if (source == NestedScrollSource.UserInput && available.y < 0 && (state.pulledTo ?: 1f) < 1f && height > 0) {
                     state.moveDrawer(-available.y / height)
                     available.copy(x = 0f)
                 } else {
@@ -123,9 +123,9 @@ fun Drawer(home: HomeScope, apps: List<AppEntry>, usage: Usage, height: Float, m
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (state.drawer.value == 1f) return Velocity.Zero
-                if (available.y > 600f || state.drawer.value < 0.8f) state.closeDrawer() else state.openDrawer(state.focusSearch)
-                return available
+                val pulled = (state.pulledTo ?: return Velocity.Zero) < 1f
+                state.settleDrawer(if (pulled) available.y else 0f)
+                return if (pulled) available else Velocity.Zero
             }
         }
     }

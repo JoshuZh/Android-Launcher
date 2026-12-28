@@ -478,8 +478,9 @@ private fun WidgetRow(label: String, size: String, preview: ImageBitmap?, onAdd:
         Modifier.fillMaxWidth().clickable(onClickLabel = "Add widget", onClick = onAdd).padding(horizontal = 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(84.dp, 60.dp), Alignment.Center) {
-            if (preview != null) Image(preview, null, Modifier.fillMaxSize()) else Icon(Icons.Outlined.Widgets, null)
+        // Mid grey, because previews may be white or black and assume a wallpaper behind them.
+        Box(Modifier.size(84.dp, 60.dp).background(Color(0xFF6B7885), RoundedCornerShape(12.dp)).padding(6.dp), Alignment.Center) {
+            if (preview != null) Image(preview, null, Modifier.fillMaxSize()) else Icon(Icons.Outlined.Widgets, null, tint = Color.White)
         }
         Column(Modifier.padding(start = 16.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)

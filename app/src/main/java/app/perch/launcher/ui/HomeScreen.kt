@@ -166,8 +166,6 @@ private fun Modifier.homeGestures(
     val onDoubleTap by rememberUpdatedState { state.run(doubleTap, toSettings) }
     val onPinch by rememberUpdatedState { state.run(pinch, toSettings) }
     var pulled by remember { mutableFloatStateOf(0f) }
-    // Tracked here because a quick flick can end before the drawer has drawn its first movement.
-    var movingDrawer by remember { mutableStateOf(false) }
     return this
         .pointerInput(state) {
             detectTapGestures(onDoubleTap = { onDoubleTap() }, onLongPress = { state.sheet = Sheet.HOME_MENU })
@@ -192,8 +190,7 @@ private fun Modifier.homeGestures(
         }
         .draggable(
             rememberDraggableState { by ->
-                if (movingDrawer || by < 0) {
-                    movingDrawer = true
+                if (state.pulledTo != null || by < 0) {
                     if (height > 0) state.moveDrawer(-by / height)
                 } else {
                     pulled += by
@@ -205,10 +202,7 @@ private fun Modifier.homeGestures(
             },
             Orientation.Vertical,
             enabled = state.resizing == null,
-            onDragStarted = {
-                pulled = 0f
-                movingDrawer = state.drawer.value > 0f
-            },
-            onDragStopped = { velocity -> if (movingDrawer) state.settleDrawer(velocity) },
+            onDragStarted = { pulled = 0f },
+            onDragStopped = { velocity -> state.settleDrawer(velocity) },
         )
 }
