@@ -20,6 +20,8 @@ import app.perch.launcher.data.StackItem
 import app.perch.launcher.data.StarterStack
 import app.perch.launcher.data.Usage
 import app.perch.launcher.data.WidgetItem
+import app.perch.launcher.system.BatteryWatch
+import app.perch.launcher.system.NowPlaying
 import app.perch.launcher.system.SystemActions
 import app.perch.launcher.widgets.Widgets
 import java.io.File
@@ -57,8 +59,8 @@ class Launcher(private val app: Application) {
     val icons = IconLoader(app)
     val widgets = Widgets(app)
     val system = SystemActions(app, repository::user)
-    val nowPlaying = app.perch.launcher.system.NowPlaying(app)
-    val battery = app.perch.launcher.system.BatteryWatch(app)
+    val nowPlaying = NowPlaying(app)
+    val battery = BatteryWatch(app)
 
     /** Installed apps with the user's own names and categories applied. Null until loaded. */
     val apps: StateFlow<List<AppEntry>?> = combine(repository.apps, settings.flow) { apps, prefs ->
