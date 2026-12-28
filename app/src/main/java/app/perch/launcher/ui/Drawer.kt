@@ -3,6 +3,7 @@ package app.perch.launcher.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -50,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -63,6 +65,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Velocity
@@ -93,11 +96,17 @@ fun Drawer(home: HomeScope, apps: List<AppEntry>, usage: Usage, height: Float, m
     val ink = Ink(scheme.onSurface, null)
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val isOpen = state.drawer.targetValue > 0.5f
     val opacity by animateFloatAsState(if (state.query.isEmpty()) settings.drawerOpacity else maxOf(settings.drawerOpacity, 0.97f), label = "opacity")
 
     LaunchedEffect(isOpen, state.focusSearch) {
-        if (isOpen && state.focusSearch) focus.requestFocus() else if (!isOpen) focusManager.clearFocus()
+        if (isOpen && state.focusSearch) {
+            focus.requestFocus()
+        } else if (!isOpen) {
+            focusManager.clearFocus()
+            keyboard?.hide()
+        }
     }
 
     // Pulling down on a list that is already at the top drags the whole drawer shut.
@@ -137,6 +146,9 @@ fun Drawer(home: HomeScope, apps: List<AppEntry>, usage: Usage, height: Float, m
                 alpha = (state.drawer.value * 4f).coerceAtMost(1f)
             }
             .background(scheme.surface.copy(alpha = opacity))
+            // Closed means off screen, where the search box must not be given the focus back.
+            .focusProperties { onEnter = { if (!isOpen) cancelFocusChange() } }
+            .focusGroup()
             .nestedScroll(pullToClose)
             .statusBarsPadding(),
     ) {
