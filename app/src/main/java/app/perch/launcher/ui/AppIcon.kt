@@ -118,7 +118,7 @@ fun IconCell(
     // Sinks a little under the finger and springs back with a slight bounce when let go.
     val press by animateFloatAsState(
         if (pressed) 0.9f else 1f,
-        spring(dampingRatio = if (pressed) 0.9f else 0.45f, stiffness = if (pressed) 1400f else 500f),
+        spring(dampingRatio = if (pressed) 0.9f else 0.6f, stiffness = if (pressed) 1400f else 500f),
         label = "press",
     )
     Column(
