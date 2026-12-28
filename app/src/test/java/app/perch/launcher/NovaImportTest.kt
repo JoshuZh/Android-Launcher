@@ -33,17 +33,39 @@ class NovaImportTest {
         assertEquals("com.y" to null, NovaBackup.component("#Intent;package=com.y;end"))
     }
 
+    private fun row(id: Long, title: String?, pkg: String?, container: Long, screen: Long, x: Double, y: Double, w: Double = 1.0, h: Double = 1.0, type: Int = 0, rank: Int = 0) =
+        NovaRow(id, title, pkg?.let { intent(it) }, container, screen, x, y, w, h, type, rank)
+
     private val rows = listOf(
-        NovaRow(1, "WhatsApp", intent("com.whatsapp"), NovaBackup.DESKTOP, 0, 0, 4),
-        NovaRow(2, "Social", null, NovaBackup.DESKTOP, 0, 3, 4, type = 2),
-        NovaRow(3, "WeChat", intent("com.tencent.mm"), 2, 0, 0, 0, rank = 1),
-        NovaRow(4, "Chrome", intent("com.android.chrome"), 2, 0, 1, 0, rank = 0),
-        NovaRow(5, "Gone", intent("com.gone.app"), NovaBackup.DESKTOP, 1, 2, 2),
-        NovaRow(6, "Spotify", intent("com.spotify.music"), NovaBackup.DESKTOP, 1, 1, 1),
-        NovaRow(7, null, null, NovaBackup.DESKTOP, 0, 0, 0, 4, 2, type = 4),
-        NovaRow(8, "YouTube", intent("com.google.android.youtube"), NovaBackup.HOTSEAT, 1, 1, 0),
-        NovaRow(9, "Camera", intent("com.android.camera"), NovaBackup.HOTSEAT, 0, 0, 0),
+        row(1, "WhatsApp", "com.whatsapp", NovaBackup.DESKTOP, 0, 0.0, 4.0),
+        row(2, "Social", null, NovaBackup.DESKTOP, 0, 3.0, 4.0, type = 2),
+        row(3, "WeChat", "com.tencent.mm", 2, 0, 0.0, 0.0, rank = 1),
+        row(4, "Chrome", "com.android.chrome", 2, 0, 1.0, 0.0, rank = 0),
+        row(5, "Gone", "com.gone.app", NovaBackup.DESKTOP, 1, 2.0, 2.0),
+        row(6, "Spotify", "com.spotify.music", NovaBackup.DESKTOP, 1, 1.0, 1.0),
+        row(7, null, null, NovaBackup.DESKTOP, 0, 0.0, 0.0, 4.0, 2.0, type = 4),
+        row(8, "YouTube", "com.google.android.youtube", NovaBackup.HOTSEAT, 1, 1.0, 0.0),
+        row(9, "Camera", "com.android.camera", NovaBackup.HOTSEAT, 0, 0.0, 0.0),
+        row(10, "Nova settings", "com.teslacoilsw.launcher", NovaBackup.DESKTOP, 0, 2.0, 2.0),
     )
+
+    @Test fun halfCellsUseTheFineGridAndKeepTheirSpots() {
+        // A 6 by 6 Nova grid with an app on a half cell, as Nova's subgrid allows.
+        val r = NovaBackup.toLayout(
+            listOf(
+                row(1, "WhatsApp", "com.whatsapp", NovaBackup.DESKTOP, 0, 1.0, 5.0),
+                row(2, "WeChat", "com.tencent.mm", NovaBackup.DESKTOP, 0, 2.5, 5.0),
+                row(3, null, null, NovaBackup.DESKTOP, 0, 0.0, 0.0, 6.0, 1.0, type = 4),
+            ),
+            HomeLayout(), resolve,
+        )
+        assertEquals(2, r.layout.span)
+        assertEquals(12, r.layout.cols)
+        assertEquals(12, r.layout.rows)
+        val spots = r.layout.placed.associate { (it.item as AppItem).app.pkg to (it.x to it.y) }
+        assertEquals(2 to 10, spots["com.whatsapp"])
+        assertEquals(5 to 10, spots["com.tencent.mm"])
+    }
 
     @Test fun rebuildsPagesDockAndFolders() {
         val r = NovaBackup.toLayout(rows, HomeLayout(), resolve)
@@ -51,6 +73,8 @@ class NovaImportTest {
         assertEquals(2, r.pages)
         assertEquals(1, r.widgets)
         assertEquals(1, r.missing)
+        // Nova's own settings shortcut is left out, not counted as missing.
+        assertTrue(l.placed.none { (it.item as? AppItem)?.app?.pkg == "com.teslacoilsw.launcher" })
         assertEquals(1, r.folders)
         val folder = l.placed.map { it.item }.filterIsInstance<FolderItem>().single()
         assertEquals("Social", folder.name)

@@ -18,10 +18,11 @@ data class NovaRow(
     val intent: String?,
     val container: Long,
     val screen: Long,
-    val x: Int,
-    val y: Int,
-    val w: Int = 1,
-    val h: Int = 1,
+    /** Cells and sizes can be fractions: Nova's subgrid puts items on half cells. */
+    val x: Double,
+    val y: Double,
+    val w: Double = 1.0,
+    val h: Double = 1.0,
     val type: Int = 0,
     val rank: Int = 0,
 )
@@ -53,6 +54,7 @@ object NovaBackup {
     private const val FOLDER = 2
     private const val WIDGET = 4
     private const val CUSTOM_WIDGET = 5
+    private const val NOVA = "com.teslacoilsw.launcher"
     private val SQLITE = "SQLite format 3\u0000".toByteArray()
 
     /** The home screen rows in a backup, or null when it holds no launcher database. */
@@ -110,14 +112,17 @@ object NovaBackup {
             val rank = col("rank")
             fun long(i: Int, or: Long) = if (i >= 0 && !c.isNull(i)) c.getLong(i) else or
             fun int(i: Int, or: Int) = if (i >= 0 && !c.isNull(i)) c.getInt(i) else or
+            fun num(i: Int, or: Double) = if (i >= 0 && !c.isNull(i)) c.getDouble(i) else or
             fun text(i: Int) = if (i >= 0 && !c.isNull(i)) c.getString(i) else null
             buildList {
                 while (c.moveToNext()) {
+                    // Rows with no container hold Nova's own grid settings, not an item.
+                    if (container >= 0 && c.isNull(container)) continue
                     add(
                         NovaRow(
                             id = long(id, c.position.toLong()), title = text(title), intent = text(intent),
-                            container = long(container, DESKTOP), screen = long(screen, 0), x = int(x, 0), y = int(y, 0),
-                            w = int(w, 1), h = int(h, 1), type = int(type, APP), rank = int(rank, 0),
+                            container = long(container, DESKTOP), screen = long(screen, 0), x = num(x, 0.0), y = num(y, 0.0),
+                            w = num(w, 1.0), h = num(h, 1.0), type = int(type, APP), rank = int(rank, 0),
                         ),
                     )
                 }
@@ -150,28 +155,38 @@ object NovaBackup {
      * for a package and class; apps that aren't installed any more are left out.
      */
     fun toLayout(rows: List<NovaRow>, base: HomeLayout, resolve: (String, String?) -> AppKey?): NovaImport {
-        var layout = HomeLayout(cols = base.cols, rows = base.rows, dockCols = base.dockCols, span = base.span, nextId = base.nextId)
+        // Nova's grid size isn't in the table, so take it from how far the items reach, and never less than a phone's usual grid.
+        val desktop = rows.filter { it.container == DESKTOP }
+        val srcCols = maxOf(4, kotlin.math.ceil(desktop.maxOfOrNull { it.x + it.w } ?: 4.0).toInt())
+        val srcRows = maxOf(5, kotlin.math.ceil(desktop.maxOfOrNull { it.y + it.h } ?: 5.0).toInt())
+        // Perch takes on Nova's grid, so everything lands where it was. Items on half cells need Perch's finer grid.
+        val halves = desktop.any { listOf(it.x, it.y, it.w, it.h).any { v -> v != kotlin.math.floor(v) } }
+        val span = if (halves || base.span == 2) 2 else 1
+        val cols = srcCols.coerceIn(3, 7) * span
+        val gridRows = srcRows.coerceIn(4, 9) * span
+        var layout = HomeLayout(cols = cols, rows = gridRows, dockCols = base.dockCols, span = span, nextId = base.nextId)
         var missing = 0
-        fun app(row: NovaRow): AppKey? = component(row.intent)?.let { (pkg, cls) -> resolve(pkg, cls) }.also { if (it == null) missing++ }
+        fun app(row: NovaRow): AppKey? {
+            val (pkg, cls) = component(row.intent) ?: return null.also { missing++ }
+            // Nova's own settings shortcut means nothing in Perch.
+            if (pkg == NOVA) return null
+            return resolve(pkg, cls).also { if (it == null) missing++ }
+        }
         fun inFolder(folder: NovaRow) = rows.filter { it.container == folder.id && it.type != FOLDER }
             .sortedWith(compareBy({ it.rank }, { it.y }, { it.x }))
             .mapNotNull { if (it.type == APP || it.type == SHORTCUT) app(it) else null }
             .distinct()
         val widgets = rows.count { (it.type == WIDGET || it.type == CUSTOM_WIDGET) && (it.container == DESKTOP || it.container == HOTSEAT) }
 
-        // Nova's grid size isn't in the table, so take it from how far the items reach, and never less than a phone's usual grid.
-        val desktop = rows.filter { it.container == DESKTOP }
-        val srcCols = maxOf(4, desktop.maxOfOrNull { it.x + it.w } ?: 4)
-        val srcRows = maxOf(5, desktop.maxOfOrNull { it.y + it.h } ?: 5)
         val pageOf = desktop.filter { it.type == APP || it.type == SHORTCUT || it.type == FOLDER }
             .map { it.screen }.distinct().sorted().withIndex().associate { (i, s) -> s to i }
         var apps = 0
         var folders = 0
-        val icon = base.span
+        val icon = span
 
-        fun put(page: Int, x: Int, y: Int, make: (Long) -> app.perch.launcher.data.Item) {
-            val wantX = (x * layout.cols / srcCols).coerceIn(0, layout.cols - icon)
-            val wantY = (y * layout.rows / srcRows).coerceIn(0, layout.rows - icon)
+        fun put(page: Int, x: Double, y: Double, make: (Long) -> app.perch.launcher.data.Item) {
+            val wantX = kotlin.math.round(x * cols / srcCols).toInt().coerceIn(0, cols - icon)
+            val wantY = kotlin.math.round(y * gridRows / srcRows).toInt().coerceIn(0, gridRows - icon)
             val cell = Cell(page, wantX, wantY).takeIf { layout.fits(page, wantX, wantY, icon, icon) }
                 ?: (page until maxOf(layout.pages, page + 1)).firstNotNullOfOrNull { layout.firstFree(it, icon, icon) }
                 ?: Cell(maxOf(layout.pages, page + 1), 0, 0)
