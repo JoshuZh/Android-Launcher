@@ -240,18 +240,18 @@ private fun SlimBattery(level: Int, charging: Boolean, color: Color) {
     val fill = if (warn == color) color else warn
     Row(verticalAlignment = Alignment.CenterVertically) {
         // No bolt here: the island already shows when it's charging.
-        Box(Modifier.size(width = 27.dp, height = 13.dp), Alignment.Center) {
+        Box(Modifier.size(width = 32.dp, height = 15.dp), Alignment.Center) {
             Canvas(Modifier.matchParentSize()) {
-                val r = CornerRadius(3.8.dp.toPx())
+                val r = CornerRadius(4.4.dp.toPx())
                 drawRoundRect(color.copy(alpha = 0.35f), cornerRadius = r)
                 drawRoundRect(fill, size = Size(size.width * (level.coerceIn(0, 100) / 100f), size.height), cornerRadius = r)
             }
             Text(
                 if (level >= 0) "$level" else "", color = if (level >= 50 || fill != color) Color(0xFF111418) else color,
-                fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 10.5.sp, letterSpacing = (-0.2).sp,
+                fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 12.5.sp, letterSpacing = (-0.2).sp,
             )
         }
-        Canvas(Modifier.padding(start = 1.dp).size(width = 1.8.dp, height = 5.dp)) { drawRoundRect(color.copy(alpha = 0.4f), cornerRadius = CornerRadius(1.dp.toPx())) }
+        Canvas(Modifier.padding(start = 1.dp).size(width = 2.dp, height = 6.dp)) { drawRoundRect(color.copy(alpha = 0.4f), cornerRadius = CornerRadius(1.dp.toPx())) }
     }
 }
 
