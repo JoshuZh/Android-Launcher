@@ -25,6 +25,9 @@ jobs:
         with:
           name: perch-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+      - name: Show test failures
+        if: failure()
+        run: grep -h -A40 '<failure' app/build/test-results/testDebugUnitTest/*.xml | head -300 || true
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
