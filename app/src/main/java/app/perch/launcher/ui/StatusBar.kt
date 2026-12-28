@@ -11,7 +11,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,7 +62,8 @@ import java.util.Locale
 
 /** The space Android's top bar takes, kept even while Perch hides it, so nothing moves when it's swapped. */
 @OptIn(ExperimentalLayoutApi::class)
-fun Modifier.topBarPadding() = windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
+@Composable
+fun Modifier.topBarPadding(): Modifier = windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
 
 /**
  * Perch's own top bar: the time, a dark pill in the middle that shows the lock, the charge while charging or a
