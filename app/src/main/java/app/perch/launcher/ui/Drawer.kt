@@ -181,7 +181,7 @@ fun Drawer(home: HomeScope, apps: List<AppEntry>, locked: List<AppEntry>, usage:
             .focusProperties { onEnter = { if (!isOpen) cancelFocusChange() } }
             .focusGroup()
             .nestedScroll(pullToClose)
-            .statusBarsPadding(),
+            .topBarPadding(),
     ) {
         val results = remember(state.query, apps) {
             val now = System.currentTimeMillis()

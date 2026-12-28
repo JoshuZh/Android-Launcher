@@ -166,6 +166,7 @@ private fun MainSettings(
         Choice("Light or dark", settings.theme, ThemeMode.entries, { it.label }) { v -> change { it.copy(theme = v) } }
         Toggle("Widgets follow the phone's theme", "Glass widgets take the theme's colour, so they match the rest of the phone", settings.widgetsFollowTheme) { v -> change { it.copy(widgetsFollowTheme = v) } }
         Toggle("Liquid glass", "Widgets and the dock look like curved glass with a bright edge", settings.liquidGlass) { v -> change { it.copy(liquidGlass = v) } }
+        Toggle("Perch top bar", "Perch draws the top bar on the home screen, with a pill in the middle for charging and music. Notification icons don't show there; swipe down from the top to see Android's bar.", settings.ownStatusBar) { v -> change { it.copy(ownStatusBar = v) } }
         Toggle("Charging glow", "A soft light and a note at the top when you plug in", settings.chargingGlow) { v -> change { it.copy(chargingGlow = v) } }
 
         Heading("Icons")

@@ -92,6 +92,8 @@ data class Settings(
     val widgetsFollowTheme: Boolean = true,
     /** A short glow and a note at the top when the phone starts charging. */
     val chargingGlow: Boolean = true,
+    /** Perch draws its own top bar on the home screen in place of Android's, with a pill in the middle. */
+    val ownStatusBar: Boolean = false,
     val homeLabels: Boolean = true,
     val dockBackground: Boolean = false,
     val pageDots: Boolean = false,

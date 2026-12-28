@@ -128,6 +128,14 @@ class MainActivity : ComponentActivity(), HomeActions {
                             isAppearanceLightNavigationBars = if (drawerOpen || sheetOpen) !dark else ink == Ink.OnLight
                         }
                     }
+                    // With Perch's own top bar, Android's is hidden on the home screen; a swipe from the top still shows it.
+                    LaunchedEffect(settings.ownStatusBar) {
+                        WindowCompat.getInsetsController(window, window.decorView).apply {
+                            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                            if (settings.ownStatusBar) hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+                            else show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+                        }
+                    }
                     HomeScreen(state, this, ink, isDefaultHome)
                 }
             }

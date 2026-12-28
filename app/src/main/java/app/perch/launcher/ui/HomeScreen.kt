@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -110,6 +111,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, ink: Ink, isDefaultHome: 
         val context = androidx.compose.ui.platform.LocalContext.current
         val still = remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
         ChargingGlow(settings.chargingGlow, still)
+        if (settings.ownStatusBar) PerchStatusBar(if (state.drawer.value > 0.5f) Ink(MaterialTheme.colorScheme.onSurface, null) else ink, Modifier.align(Alignment.TopCenter))
 
         state.openFolder?.let { id -> layout.folder(id)?.let { FolderOverlay(home, it) } }
         state.resizing?.let { ResizeOverlay(home, it) }

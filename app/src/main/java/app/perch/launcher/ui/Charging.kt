@@ -84,7 +84,7 @@ fun ChargingGlow(enabled: Boolean, reduceMotion: Boolean) {
         }
         AnimatedVisibility(
             note,
-            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp),
+            Modifier.align(Alignment.TopCenter).topBarPadding().padding(top = 6.dp),
             enter = fadeIn() + slideInVertically { -it },
             exit = fadeOut() + slideOutVertically { -it },
         ) {

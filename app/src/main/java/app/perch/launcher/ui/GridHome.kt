@@ -157,7 +157,7 @@ fun GridHome(home: HomeScope, modifier: Modifier = Modifier) {
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val tint = LocalWallTint.current
-    Column(modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 8.dp)) {
+    Column(modifier.fillMaxSize().topBarPadding().padding(horizontal = 8.dp)) {
         HorizontalPager(
             pager,
             Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).onGloballyPositioned { state.gridBounds = it.boundsInRoot() },
