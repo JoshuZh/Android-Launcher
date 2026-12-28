@@ -16,6 +16,9 @@ val IconSwatches = listOf(
     0xFFE5484D, 0xFFD6409F, 0xFF8E4EC6, 0xFF6B7280, 0xFF1F2937, 0xFFFFFFFF,
 )
 
+/** Fonts for app names under icons. */
+enum class LabelFont(val label: String) { DEFAULT("Default"), CONDENSED("Condensed"), LIGHT("Light"), MEDIUM("Medium"), SERIF("Serif"), MONO("Mono") }
+
 enum class HomeStyle(val label: String) { GRID("Icon grid"), LIST("Minimal list") }
 
 enum class ThemeMode(val label: String) { SYSTEM("Follow system"), LIGHT("Light"), DARK("Dark") }
@@ -95,6 +98,11 @@ data class Settings(
     /** Perch draws its own top bar on the home screen in place of Android's, with a pill in the middle. */
     val ownStatusBar: Boolean = false,
     val homeLabels: Boolean = true,
+    /** App names under dock icons too. */
+    val dockLabels: Boolean = false,
+    /** App name size in sp. */
+    val labelSize: Float = 12f,
+    val labelFont: LabelFont = LabelFont.DEFAULT,
     val dockBackground: Boolean = false,
     val pageDots: Boolean = false,
     /** Swiping past the last home page carries on to the first, and back. */

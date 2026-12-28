@@ -1,5 +1,6 @@
 package app.perch.launcher.ui
 
+import app.perch.launcher.data.LabelFont
 import app.perch.launcher.data.GadgetKind
 import app.perch.launcher.data.GadgetItem
 import androidx.compose.ui.graphics.Color
@@ -146,6 +147,11 @@ private fun MainSettings(
             Toggle("Fine grid", "Half-size spots, so icons can sit between the usual places and widgets resize in half steps", layout.span == 2) { v -> launcher.layout.update { it.refine(v) } }
             Stepper("Dock icons", layout.dockCols, 3..7) { v -> launcher.layout.update { it.regrid(dockCols = v) } }
             Toggle("App names", null, settings.homeLabels) { v -> change { it.copy(homeLabels = v) } }
+            if (settings.homeLabels) {
+                Toggle("Names in the dock", null, settings.dockLabels) { v -> change { it.copy(dockLabels = v) } }
+                Range("Name size", settings.labelSize, 9f..16f, { "${it.roundToInt()} sp" }) { v -> change { it.copy(labelSize = v.roundToInt().toFloat()) } }
+                Choice("Name font", settings.labelFont, LabelFont.entries, { it.label }) { v -> change { it.copy(labelFont = v) } }
+            }
             Toggle("Dock background", "Off lets the dock blend into the wallpaper", settings.dockBackground) { v -> change { it.copy(dockBackground = v) } }
             Toggle("Page dots", "Shows which home screen page you are on", settings.pageDots) { v -> change { it.copy(pageDots = v) } }
             Toggle("Loop pages", "Swiping past the last page takes you back to the first", settings.loopPages) { v -> change { it.copy(loopPages = v) } }

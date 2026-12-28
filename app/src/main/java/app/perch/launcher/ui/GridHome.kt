@@ -253,7 +253,8 @@ private fun CellGrid(home: HomeScope, page: Int, cols: Int, rows: Int, modifier:
         val cellW = maxWidth / cols
         val cellH = maxHeight / rows
         val unit = home.layout.iconSize(page)
-        val iconSize = homeIconSize(home.settings, cellW * unit, cellH * unit, page != DOCK && home.settings.homeLabels)
+        val labels = home.settings.homeLabels && (page != DOCK || home.settings.dockLabels)
+        val iconSize = homeIconSize(home.settings, cellW * unit, cellH * unit, labels)
         // While something is held, faint dots mark every spot on the grid it can snap to.
         if (home.state.drag != null && page != DOCK) GridDots(cols, rows, home.ink)
         DropHighlight(home.state, page, cellW, cellH)
@@ -266,7 +267,7 @@ private fun CellGrid(home: HomeScope, page: Int, cols: Int, rows: Int, modifier:
                         .alpha(if (picked) 0.25f else 1f)
                         .graphicsLayer { rotationZ = wiggle?.let { wobble(it.value, placed.item.id) } ?: 0f },
                 ) {
-                    PlacedItem(home, placed, iconSize, page != DOCK && home.settings.homeLabels)
+                    PlacedItem(home, placed, iconSize, labels)
                 }
             }
         }

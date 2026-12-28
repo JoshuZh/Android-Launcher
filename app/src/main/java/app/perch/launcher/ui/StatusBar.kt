@@ -1,5 +1,11 @@
 package app.perch.launcher.ui
 
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.clickable
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -66,20 +72,25 @@ import java.util.Locale
 fun Modifier.topBarPadding(): Modifier = windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
 
 /**
- * Perch's own top bar: the time, a dark pill in the middle that shows the lock, the charge while charging or a
- * moving beat while music plays, then signal bars, Wi-Fi and a slim battery with the percentage inside.
- * Notification icons aren't shown, since only Android can draw those; a swipe from the top brings its bar back.
+ * Perch's own top bar: the time, an island round the camera hole that shows the lock, the charge while charging
+ * or a moving beat while music plays, then signal bars, Wi-Fi and a slim battery with the percentage inside.
+ * Tapping the island opens it to show what's playing, with controls, or the charge. The island takes the size
+ * and place of the phone's own camera cutout, so it fits whichever phone it's on. Notification icons aren't
+ * shown, since only Android can draw those; a swipe from the top brings its bar back.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PerchStatusBar(ink: Ink, modifier: Modifier = Modifier) {
     val launcher = LocalLauncher.current
     val context = LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
     val battery by rememberBattery()
     val track by launcher.nowPlaying.track.collectAsStateWithLifecycle()
     val now = rememberNow()
     var signal by remember { mutableIntStateOf(-1) }
     var wifi by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
             signal = signalLevel(context)
@@ -87,32 +98,92 @@ fun PerchStatusBar(ink: Ink, modifier: Modifier = Modifier) {
             delay(10_000)
         }
     }
+    // Where the camera is: the top cutout's middle and height, or the middle of the screen if there's none.
+    val cutout = remember(view) {
+        if (android.os.Build.VERSION.SDK_INT >= 28) view.rootWindowInsets?.displayCutout?.boundingRects?.firstOrNull { it.top <= 0 } else null
+    }
     val color = ink.color
     val time = SimpleDateFormat(if (android.text.format.DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", Locale.getDefault()).format(now)
-    Box(modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility).heightIn(min = 32.dp).padding(horizontal = 18.dp)) {
-        Text(time, Modifier.align(Alignment.CenterStart), color = color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        // The pill sits over the camera hole on most phones, so it reads as part of the screen.
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility).heightIn(min = 30.dp)) {
+        val widthPx = with(density) { maxWidth.toPx() }
+        val camX = cutout?.exactCenterX() ?: (widthPx / 2)
+        val camH = with(density) { (cutout?.height() ?: 0).toDp() }
+        val pillH = maxOf(24.dp, camH - 4.dp).coerceAtMost(maxHeight - 4.dp)
+        val pillW = if (open) maxWidth - 24.dp else if (battery.charging || track?.playing == true) 124.dp else 96.dp
+        val pillWPx = with(density) { pillW.toPx() }
+        // Keep the pill on screen, centred on the camera.
+        val left = (camX - pillWPx / 2).coerceIn(with(density) { 8.dp.toPx() }, widthPx - pillWPx - with(density) { 8.dp.toPx() })
+        val onLeft = camX < widthPx * 0.3f
+        val onRight = camX > widthPx * 0.7f
+        Text(
+            time,
+            Modifier.align(Alignment.CenterStart).padding(start = if (onLeft) with(density) { (left + pillWPx).toDp() } + 8.dp else 20.dp),
+            color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        )
         Row(
-            Modifier.align(Alignment.Center).animateContentSize().height(26.dp).widthIn(min = 104.dp)
-                .clip(RoundedCornerShape(13.dp)).background(Color.Black).padding(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            Modifier.align(Alignment.CenterEnd).padding(end = if (onRight) with(density) { (widthPx - left).toDp() } + 8.dp else 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            when {
-                battery.charging -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Bolt, "Charging", Modifier.size(15.dp), tint = Color(0xFF34C759))
-                    Text("${battery.level}%", color = Color(0xFF34C759), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-                track?.playing == true -> Beat()
-                else -> Icon(Icons.Rounded.LockOpen, "Unlocked", Modifier.size(14.dp), tint = Color.White)
-            }
-            Spacer(Modifier.width(18.dp))
-            Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFF151A26)))
-        }
-        Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             SignalBars(signal, color)
-            if (wifi) Icon(Icons.Rounded.Wifi, "Wi-Fi", Modifier.size(16.dp), tint = color)
+            if (wifi) Icon(Icons.Rounded.Wifi, "Wi-Fi", Modifier.size(13.dp), tint = color)
             SlimBattery(battery.level, battery.charging, color)
+        }
+        Box(
+            Modifier.padding(top = if (open) 4.dp else (maxHeight - pillH) / 2)
+                .offset { androidx.compose.ui.unit.IntOffset(left.toInt(), 0) }
+                .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 420f))
+                .width(pillW).heightIn(min = pillH)
+                .clip(RoundedCornerShape(if (open) 24.dp else pillH / 2)).background(Color.Black)
+                .clickable(onClickLabel = if (open) "Close" else "Open") { open = !open }
+                .padding(horizontal = 12.dp),
+        ) {
+            if (!open) {
+                Row(Modifier.height(pillH).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    when {
+                        battery.charging -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Bolt, "Charging", Modifier.size(13.dp), tint = Color(0xFF34C759))
+                            Text("${battery.level}%", color = Color(0xFF34C759), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        track?.playing == true -> Beat()
+                        else -> Icon(Icons.Rounded.LockOpen, "Unlocked", Modifier.size(12.dp), tint = Color.White)
+                    }
+                }
+            } else {
+                IslandOpen(launcher, track, battery)
+            }
+        }
+    }
+}
+
+@Composable
+private fun IslandOpen(launcher: app.perch.launcher.Launcher, track: app.perch.launcher.system.Track?, battery: app.perch.launcher.system.Battery) {
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        if (track != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                    Text(track.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(track.artist, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1)
+                }
+                listOf(
+                    Icons.Rounded.SkipPrevious to { launcher.nowPlaying.previous() },
+                    (if (track.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow) to { launcher.nowPlaying.playPause() },
+                    Icons.Rounded.SkipNext to { launcher.nowPlaying.next() },
+                ).forEach { (icon, act) ->
+                    Box(Modifier.size(36.dp).clip(CircleShape).clickable { act() }, Alignment.Center) { Icon(icon, null, Modifier.size(22.dp), tint = Color.White) }
+                }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Bolt, null, Modifier.size(18.dp), tint = if (battery.charging) Color(0xFF34C759) else Color.White.copy(alpha = 0.6f))
+                Text(
+                    when {
+                        battery.charging && battery.toFullMs > 0 -> "${battery.level}% · full in ${battery.toFullMs / 60_000} min"
+                        battery.charging -> "${battery.level}% · charging"
+                        else -> "${battery.level}% battery"
+                    },
+                    Modifier.padding(start = 6.dp), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                )
+            }
         }
     }
 }
@@ -131,7 +202,7 @@ private fun Beat() {
 @Composable
 private fun SignalBars(level: Int, color: Color) {
     if (level < 0) return
-    Canvas(Modifier.size(width = 16.dp, height = 11.dp)) {
+    Canvas(Modifier.size(width = 14.dp, height = 9.dp)) {
         val w = size.width / 4
         for (i in 0 until 4) {
             val h = size.height * (0.3f + 0.7f * i / 3f)
@@ -143,23 +214,25 @@ private fun SignalBars(level: Int, color: Color) {
     }
 }
 
+/** An iPhone-style battery: the body fills with the charge, with the number centred in the body, not the tip. */
 @Composable
 private fun SlimBattery(level: Int, charging: Boolean, color: Color) {
-    val fill = batteryColor(level, charging, color)
-    Box(contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(width = 27.dp, height = 13.dp)) {
-            val nub = 2.dp.toPx()
-            val body = Size(size.width - nub - 1.dp.toPx(), size.height)
-            val line = 1.dp.toPx()
-            drawRoundRect(color.copy(alpha = 0.55f), Offset(line / 2, line / 2), Size(body.width - line, body.height - line), CornerRadius(4.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(line))
-            drawRoundRect(color.copy(alpha = 0.55f), Offset(body.width + 1.dp.toPx(), size.height * 0.33f), Size(nub, size.height * 0.34f), CornerRadius(nub))
-            val pad = 2.dp.toPx()
-            drawRoundRect(
-                fill.copy(alpha = if (fill == color) 0.35f else 0.95f), Offset(pad, pad),
-                Size((body.width - pad * 2) * (level.coerceIn(0, 100) / 100f), body.height - pad * 2), CornerRadius(2.5.dp.toPx()),
+    val warn = batteryColor(level, charging, color)
+    val fill = if (warn == color) color else warn
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (charging) Icon(Icons.Rounded.Bolt, null, Modifier.size(11.dp), tint = Color(0xFF34C759))
+        Box(Modifier.size(width = 23.dp, height = 11.dp), Alignment.Center) {
+            Canvas(Modifier.matchParentSize()) {
+                val r = CornerRadius(3.2.dp.toPx())
+                drawRoundRect(color.copy(alpha = 0.35f), cornerRadius = r)
+                drawRoundRect(fill, size = Size(size.width * (level.coerceIn(0, 100) / 100f), size.height), cornerRadius = r)
+            }
+            Text(
+                if (level >= 0) "$level" else "", color = if (level >= 50 || fill != color) Color(0xFF111418) else color,
+                fontSize = 8.sp, fontWeight = FontWeight.Bold, lineHeight = 8.sp,
             )
         }
-        Text(if (level >= 0) "$level" else "", Modifier.padding(end = 3.dp), color = if (fill != color && level > 45) Color(0xFF111418) else color, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        Canvas(Modifier.padding(start = 1.dp).size(width = 1.6.dp, height = 4.dp)) { drawRoundRect(color.copy(alpha = 0.4f), cornerRadius = CornerRadius(1.dp.toPx())) }
     }
 }
 

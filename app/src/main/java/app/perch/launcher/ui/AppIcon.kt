@@ -128,11 +128,15 @@ fun IconCell(
     ) {
         icon(Modifier.graphicsLayer { scaleX = press; scaleY = press })
         if (showLabel) {
+            val look = LocalLabelLook.current
             Spacer(Modifier.height(5.dp))
             Text(
                 label,
                 color = ink.color,
-                style = TextStyle(fontSize = 12.sp, lineHeight = 15.sp, shadow = ink.shadow, textAlign = TextAlign.Center),
+                style = TextStyle(
+                    fontSize = look.size.sp, lineHeight = (look.size * 1.25f).sp, shadow = ink.shadow, textAlign = TextAlign.Center,
+                    fontFamily = look.family, fontWeight = look.weight,
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

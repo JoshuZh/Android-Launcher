@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import app.perch.launcher.apps.IconStyle
 import app.perch.launcher.data.IconColor
+import app.perch.launcher.data.LabelFont
 import app.perch.launcher.data.Settings
 import app.perch.launcher.data.ThemeMode
 
@@ -57,6 +58,22 @@ val LocalLiquidGlass = compositionLocalOf { true }
 /** Glass widgets take their colour from the phone's theme. */
 val LocalWidgetsFollowTheme = compositionLocalOf { true }
 
+/** How app names under icons look. */
+data class LabelLook(val size: Float = 12f, val family: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.Default, val weight: androidx.compose.ui.text.font.FontWeight = androidx.compose.ui.text.font.FontWeight.Normal)
+val LocalLabelLook = compositionLocalOf { LabelLook() }
+
+private fun labelLook(settings: Settings): LabelLook {
+    val (family, weight) = when (settings.labelFont) {
+        LabelFont.DEFAULT -> androidx.compose.ui.text.font.FontFamily.Default to androidx.compose.ui.text.font.FontWeight.Normal
+        LabelFont.CONDENSED -> androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL)) to androidx.compose.ui.text.font.FontWeight.Normal
+        LabelFont.LIGHT -> androidx.compose.ui.text.font.FontFamily.SansSerif to androidx.compose.ui.text.font.FontWeight.Light
+        LabelFont.MEDIUM -> androidx.compose.ui.text.font.FontFamily.SansSerif to androidx.compose.ui.text.font.FontWeight.Medium
+        LabelFont.SERIF -> androidx.compose.ui.text.font.FontFamily.Serif to androidx.compose.ui.text.font.FontWeight.Normal
+        LabelFont.MONO -> androidx.compose.ui.text.font.FontFamily.Monospace to androidx.compose.ui.text.font.FontWeight.Normal
+    }
+    return LabelLook(settings.labelSize, family, weight)
+}
+
 @Composable
 fun isDark(mode: ThemeMode) = when (mode) {
     ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -92,6 +109,7 @@ fun PerchTheme(settings: Settings, content: @Composable () -> Unit) {
             ),
             LocalLiquidGlass provides settings.liquidGlass,
             LocalWidgetsFollowTheme provides settings.widgetsFollowTheme,
+            LocalLabelLook provides labelLook(settings),
             LocalIconBlend provides if (settings.iconColor != IconColor.ORIGINAL || !settings.matchWallpaper) 0f else settings.iconBlend,
             content = content,
         )

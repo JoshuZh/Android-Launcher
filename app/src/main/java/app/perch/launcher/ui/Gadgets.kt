@@ -192,8 +192,9 @@ private fun GadgetFrame(
         modifier.padding(5.dp).clip(shape)
             .then(
                 when {
-                    liquid -> Modifier.liquidGlass(shape, tint, onDark, style.opacity)
-                    style.backdrop == Backdrop.GLASS -> Modifier.background(background)
+                    // A hair-thin edge, just enough to show where the widget ends.
+                    liquid -> Modifier.liquidGlass(shape, tint, onDark, style.opacity).border(0.5.dp, Color.White.copy(alpha = if (onDark) 0.16f else 0.4f), shape)
+                    style.backdrop == Backdrop.GLASS -> Modifier.background(background).border(0.5.dp, Color.White.copy(alpha = if (onDark) 0.16f else 0.4f), shape)
                     else -> Modifier.background(background)
                 },
             )
