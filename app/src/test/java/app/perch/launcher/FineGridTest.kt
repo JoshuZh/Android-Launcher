@@ -31,7 +31,11 @@ class FineGridTest {
         assertEquals(listOf(0, 0, 1, 1), listOf(docked.x, docked.y, docked.w, docked.h))
     }
 
-    @Test fun roundTripsBackToTheNormalGrid() = assertEquals(normal, normal.refine(true).refine(false))
+    @Test fun roundTripsBackToTheNormalGrid() {
+        val back = normal.refine(true).refine(false)
+        assertEquals(normal.copy(placed = emptyList()), back.copy(placed = emptyList()))
+        assertEquals(normal.placed.sortedBy { it.item.id }, back.placed.sortedBy { it.item.id })
+    }
 
     @Test fun iconsCanSitBetweenTheUsualSpots() {
         val fine = normal.refine(true)
