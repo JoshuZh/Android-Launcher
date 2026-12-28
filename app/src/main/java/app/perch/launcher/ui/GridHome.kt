@@ -2,6 +2,17 @@ package app.perch.launcher.ui
 
 import android.app.WallpaperManager
 import android.view.ViewGroup
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.State
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -59,6 +70,7 @@ import app.perch.launcher.LocalLauncher
 import app.perch.launcher.apps.AppEntry
 import app.perch.launcher.data.AppItem
 import app.perch.launcher.data.AppKey
+import app.perch.launcher.data.Cell
 import app.perch.launcher.data.ClockItem
 import app.perch.launcher.data.DOCK
 import app.perch.launcher.data.FolderItem
@@ -103,6 +115,7 @@ fun GridHome(home: HomeScope, modifier: Modifier = Modifier) {
         }
     }
     ScrollWallpaper(home.layout.pages) { pager.currentPage + pager.currentPageOffsetFraction }
+    DragTicks(state)
 
     // Holding an item against the edge of the screen turns the page.
     val edge by remember {
@@ -134,11 +147,54 @@ fun GridHome(home: HomeScope, modifier: Modifier = Modifier) {
             CellGrid(home, page, home.layout.cols, home.layout.rows, Modifier.fillMaxSize())
         }
         PageDots(pageCount, pager.currentPage, home.ink, Modifier.align(Alignment.CenterHorizontally))
-        CellGrid(
-            home, DOCK, home.layout.dockCols, 1,
-            Modifier.fillMaxWidth().height(84.dp).onGloballyPositioned { state.dockBounds = it.boundsInRoot() },
-        )
+        Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp).then(if (home.settings.dockBackground) Modifier.glass(home.ink) else Modifier)) {
+            CellGrid(
+                home, DOCK, home.layout.dockCols, 1,
+                Modifier.fillMaxWidth().height(84.dp).onGloballyPositioned { state.dockBounds = it.boundsInRoot() },
+            )
+        }
     }
+}
+
+/**
+ * A soft frosted panel. Android draws the wallpaper behind the launcher's window, so it can't be blurred
+ * from here: a light tint and a fine edge give the same feel without the cost.
+ */
+private fun Modifier.glass(ink: Ink): Modifier {
+    val shape = RoundedCornerShape(30.dp)
+    val onDark = ink.shadow != null
+    return clip(shape)
+        .background(Color.White.copy(alpha = if (onDark) 0.16f else 0.42f), shape)
+        .border(0.5.dp, Color.White.copy(alpha = if (onDark) 0.22f else 0.6f), shape)
+}
+
+/** Ticks gently each time a dragged item moves over a new cell, like a detent. */
+@Composable
+private fun DragTicks(state: HomeState) {
+    val view = LocalView.current
+    LaunchedEffect(state) {
+        var last: Cell? = null
+        snapshotFlow { if (state.drag == null) null else (state.dropTarget() as? DropTarget.ToCell)?.cell }
+            .distinctUntilChanged()
+            .collect { cell ->
+                // The long press already buzzed on pick-up, so only moves after that tick.
+                if (cell != null && last != null) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                last = cell
+            }
+    }
+}
+
+/** While something is being dragged, everything else on the home screen wobbles to show it can move. */
+@Composable
+private fun rememberWiggle(): State<Float> {
+    val wiggle = rememberInfiniteTransition(label = "wiggle")
+    return wiggle.animateFloat(0f, 1f, infiniteRepeatable(tween(280, easing = LinearEasing)), label = "wiggle")
+}
+
+private fun wobble(clock: Float, seed: Long): Float {
+    // Spreads neighbours out of step, so the screen shimmers rather than rocking as one.
+    val phase = ((seed * 2654435761L) and 0xFFFF).toFloat() / 65536f
+    return sin((clock + phase) * 2f * PI.toFloat()) * 1.6f
 }
 
 @Composable
@@ -162,12 +218,14 @@ private fun CellGrid(home: HomeScope, page: Int, cols: Int, rows: Int, modifier:
         val cellH = maxHeight / rows
         val iconSize = homeIconSize(home.settings, cellW, cellH, page != DOCK && home.settings.homeLabels)
         DropHighlight(home.state, page, cellW, cellH)
+        val wiggle = if (home.state.drag != null) rememberWiggle() else null
         home.layout.on(page).forEach { placed ->
             key(placed.item.id) {
                 val picked = (home.state.drag?.held as? Held.Placed)?.item?.id == placed.item.id
                 Box(
                     Modifier.offset(cellW * placed.x, cellH * placed.y).size(cellW * placed.w, cellH * placed.h)
-                        .alpha(if (picked) 0.25f else 1f),
+                        .alpha(if (picked) 0.25f else 1f)
+                        .graphicsLayer { rotationZ = wiggle?.let { wobble(it.value, placed.item.id) } ?: 0f },
                 ) {
                     PlacedItem(home, placed, iconSize, page != DOCK && home.settings.homeLabels)
                 }
@@ -210,7 +268,7 @@ private fun PlacedItem(home: HomeScope, placed: Placed, iconSize: Dp, labels: Bo
                 IconImage(icon, iconSize, it, home.hasDot(item.app))
             }
         }
-        is FolderItem -> IconCell(item.name, home.ink, { state.openFolder = item.id }, hold, fill, labels) {
+        is FolderItem -> IconCell(item.name, home.ink, { state.folderFrom = it; state.openFolder = item.id }, hold, fill, labels) {
             FolderIcon(home, item, iconSize, it)
         }
         is ShortcutItem -> {

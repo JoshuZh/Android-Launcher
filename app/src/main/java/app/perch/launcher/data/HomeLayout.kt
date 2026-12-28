@@ -72,7 +72,7 @@ data class Placed(
 data class HomeLayout(
     val cols: Int = 4,
     val rows: Int = 6,
-    val dockCols: Int = 5,
+    val dockCols: Int = 4,
     val pages: Int = 1,
     val placed: List<Placed> = emptyList(),
     val favorites: List<AppKey> = emptyList(),

@@ -202,7 +202,7 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     private fun growFrom(from: Rect): Bundle? {
         if (from.isEmpty) return null
-        return ActivityOptions.makeClipRevealAnimation(
+        return ActivityOptions.makeScaleUpAnimation(
             window.decorView, from.left.toInt(), from.top.toInt(), from.width.toInt(), from.height.toInt(),
         ).toBundle()
     }

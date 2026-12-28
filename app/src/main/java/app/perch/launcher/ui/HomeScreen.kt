@@ -3,6 +3,9 @@ package app.perch.launcher.ui
 import android.appwidget.AppWidgetProviderInfo
 import android.content.pm.ShortcutInfo
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -79,6 +82,8 @@ fun HomeScreen(state: HomeState, actions: HomeActions, ink: Ink, isDefaultHome: 
             }
             .followDrags(state),
     ) {
+        // Softens the home screen behind an open folder. Android 12 and later only; older phones skip it.
+        val folderBlur by animateDpAsState(if (state.openFolder != null) 16.dp else 0.dp, spring(stiffness = 400f), label = "blur")
         val surface = Modifier.homeGestures(state, height, settings.swipeDown, settings.doubleTap, settings.pinch, actions::openSettings)
             .graphicsLayer {
                 val open = state.drawer.value
@@ -86,6 +91,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, ink: Ink, isDefaultHome: 
                 scaleX = 1f - 0.06f * open
                 scaleY = scaleX
             }
+            .blur(folderBlur)
             .hiddenFromScreenReaders(drawerOpen)
         if (settings.homeStyle == HomeStyle.GRID) GridHome(home, surface) else ListHome(home, visible, surface)
 

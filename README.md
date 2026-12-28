@@ -4,12 +4,13 @@ An Android home launcher with two styles: a customisable icon grid (in the spiri
 
 ## What it does
 
-- **Icon grid:** pages, a dock, drag and drop, folders, widgets you can resize, grid from 3×4 to 7×9
+- **Icon grid:** pages, a frosted dock, drag and drop, folders, widgets you can resize, grid from 3×4 to 7×9
 - **Minimal list:** up to eight favourites, plus an alphabet rail for everything else
 - **App drawer:** swipe up; apps are sorted into categories on the phone itself, with your most used on top
 - **Search:** tolerates a typo, matches initials (`ym` finds YouTube Music), does sums, hands off to the web or app store
 - **Icons:** icon packs made for Nova or ADW, six shapes, size, Material You themed icons (Android 13+)
 - **Gestures:** swipe down, double tap and pinch, each set to an action or an app
+- **Motion:** icons sink and spring back when pressed, apps grow out of their icon, folders zoom open over a softened home screen, icons wobble while you move things and each new spot ticks gently
 - **Also:** app quick actions, notification dots, hidden apps, renaming, work profiles, backup and restore
 
 ## Install

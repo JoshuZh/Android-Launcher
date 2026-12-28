@@ -1,5 +1,7 @@
 package app.perch.launcher.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,7 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -105,12 +107,18 @@ fun IconCell(
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    // Sinks a little under the finger and springs back with a slight bounce when let go.
+    val press by animateFloatAsState(
+        if (pressed) 0.9f else 1f,
+        spring(dampingRatio = if (pressed) 0.9f else 0.45f, stiffness = if (pressed) 1400f else 500f),
+        label = "press",
+    )
     Column(
         modifier.holdable(label, source, onClick, onHold).padding(horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        icon(Modifier.scale(if (pressed) 0.92f else 1f))
+        icon(Modifier.graphicsLayer { scaleX = press; scaleY = press })
         if (showLabel) {
             Spacer(Modifier.height(5.dp))
             Text(

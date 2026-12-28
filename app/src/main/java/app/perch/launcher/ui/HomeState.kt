@@ -65,6 +65,8 @@ class HomeState(val launcher: Launcher, private val scope: CoroutineScope) {
     var query by mutableStateOf("")
 
     var openFolder by mutableStateOf<Long?>(null)
+    /** Where the open folder's icon sits, so the folder can grow out of it. */
+    var folderFrom by mutableStateOf(Rect.Zero)
     var menu by mutableStateOf<ItemMenu?>(null)
     var sheet by mutableStateOf<Sheet?>(null)
     var resizing by mutableStateOf<Long?>(null)

@@ -120,6 +120,7 @@ private fun MainSettings(
             Stepper("Rows", layout.rows, 4..9) { v -> launcher.layout.update { it.regrid(rows = v) } }
             Stepper("Dock icons", layout.dockCols, 3..7) { v -> launcher.layout.update { it.regrid(dockCols = v) } }
             Toggle("App names", null, settings.homeLabels) { v -> change { it.copy(homeLabels = v) } }
+            Toggle("Glass dock", "Puts a soft frosted panel behind the dock", settings.dockBackground) { v -> change { it.copy(dockBackground = v) } }
         }
 
         Heading("Look")

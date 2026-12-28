@@ -1,5 +1,10 @@
 package app.perch.launcher.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import android.appwidget.AppWidgetProviderInfo
 import android.content.pm.ShortcutInfo
 import androidx.compose.foundation.Image
@@ -227,9 +232,31 @@ fun FolderOverlay(home: HomeScope, folder: FolderItem) {
     val focus = LocalFocusManager.current
     var name by remember(folder.id) { mutableStateOf(folder.name) }
     val scheme = MaterialTheme.colorScheme
-    Scrim(0.45f) { state.openFolder = null }
+    // Grows out of the folder's icon on a spring, the way a folder opens on a phone people know well.
+    val grow = remember(folder.id) { Animatable(0f) }
+    LaunchedEffect(folder.id) { grow.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 420f)) }
+    val from = state.folderFrom
+    var panel by remember { mutableStateOf(Rect.Zero) }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = grow.value.coerceIn(0f, 1f) }) { Scrim(0.3f) { state.openFolder = null } }
     Box(Modifier.fillMaxSize(), Alignment.Center) {
-        Surface(Modifier.widthIn(max = 340.dp).padding(16.dp).pointerInput(Unit) { detectTapGestures { } }, RoundedCornerShape(28.dp), tonalElevation = 2.dp) {
+        Surface(
+            Modifier.widthIn(max = 340.dp).padding(16.dp)
+                .onGloballyPositioned { panel = it.boundsInRoot() }
+                .graphicsLayer {
+                    val p = grow.value
+                    val start = if (from.isEmpty || panel.isEmpty) 0.6f else (from.width / panel.width).coerceIn(0.1f, 1f)
+                    scaleX = start + (1f - start) * p
+                    scaleY = scaleX
+                    alpha = (p * 2.5f).coerceIn(0f, 1f)
+                    if (!from.isEmpty && !panel.isEmpty) {
+                        translationX = (from.center.x - panel.center.x) * (1f - p)
+                        translationY = (from.center.y - panel.center.y) * (1f - p)
+                    }
+                }
+                .pointerInput(Unit) { detectTapGestures { } },
+            RoundedCornerShape(28.dp),
+            tonalElevation = 2.dp,
+        ) {
             Column(Modifier.padding(16.dp)) {
                 BasicTextField(
                     name,
