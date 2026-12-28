@@ -206,7 +206,7 @@ private fun SlimBattery(level: Int, charging: Boolean, color: Color) {
     val warn = batteryColor(level, charging, color)
     val fill = if (warn == color) color else warn
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // No bolt here: the island already shows when it's charging.
+        // No bolt: the green fill shows that it's charging.
         Box(Modifier.size(width = 23.dp, height = 11.dp), Alignment.Center) {
             Canvas(Modifier.matchParentSize()) {
                 val r = CornerRadius(3.2.dp.toPx())
@@ -215,7 +215,16 @@ private fun SlimBattery(level: Int, charging: Boolean, color: Color) {
             }
             Text(
                 if (level >= 0) "$level" else "", color = if (level >= 50 || fill != color) Color(0xFF111418) else color,
-                fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 10.sp, letterSpacing = (-0.2).sp,
+                fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 10.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                // Centre the digits themselves, not the font's spare space above and below them.
+                style = androidx.compose.ui.text.TextStyle(
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                        androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                        androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+                    ),
+                ),
             )
         }
         Canvas(Modifier.padding(start = 1.dp).size(width = 1.6.dp, height = 4.dp)) { drawRoundRect(color.copy(alpha = 0.4f), cornerRadius = CornerRadius(1.dp.toPx())) }
