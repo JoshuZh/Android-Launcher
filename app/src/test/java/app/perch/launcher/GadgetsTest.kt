@@ -22,7 +22,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GadgetsTest {
-    private val stack = StarterStack // date, apps, music, battery, note
+    // A stack with the battery added back in, as someone could choose in the editor.
+    private val stack = listOf(GadgetKind.DATE, GadgetKind.APPS, GadgetKind.MUSIC, GadgetKind.BATTERY, GadgetKind.NOTE)
 
     private fun pick(hour: Int, playing: Boolean = false, battery: Int = 80, charging: Boolean = false) =
         stack[smartPick(stack, Moment(hour, playing, battery, charging))]
