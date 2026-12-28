@@ -443,7 +443,7 @@ private fun BatteryFace(w: Int, h: Int) {
                 row.level in 0..15 && !row.charging -> scheme.errorContainer to scheme.onErrorContainer
                 else -> tones[i % tones.size]
             }
-            LevelBar(row, fill, on, Modifier.fillMaxWidth().weight(1f).heightIn(max = 88.dp))
+            LevelBar(row, fill, on, Modifier.fillMaxWidth().weight(1f))
         }
         if (showAsk) {
             Text(

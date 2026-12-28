@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
@@ -91,18 +90,6 @@ fun PerchStatusBar(ink: Ink, modifier: Modifier = Modifier) {
     var signal by remember { mutableIntStateOf(-1) }
     var wifi by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
-    // Just plugged in: the island widens to say so for a few seconds, then shrinks back to the charge.
-    var plugged by remember { mutableStateOf(false) }
-    var seenCharging by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(battery.charging) {
-        val was = seenCharging
-        seenCharging = battery.charging
-        if (was == false && battery.charging) {
-            plugged = true
-            delay(3500)
-            plugged = false
-        }
-    }
     LaunchedEffect(Unit) {
         while (true) {
             signal = signalLevel(context)
@@ -121,7 +108,8 @@ fun PerchStatusBar(ink: Ink, modifier: Modifier = Modifier) {
         val camX = cutout?.exactCenterX() ?: (widthPx / 2)
         val camH = with(density) { (cutout?.height() ?: 0).toDp() }
         val pillH = maxOf(24.dp, camH - 4.dp).coerceAtMost(maxHeight - 4.dp)
-        val pillW = if (open) maxWidth - 24.dp else if (plugged) 190.dp else if (battery.charging || track?.playing == true) 124.dp else 96.dp
+        // The island leaves charging to the battery beside it: it shows the lock, or a beat while music plays.
+        val pillW = if (open) maxWidth - 24.dp else if (track?.playing == true) 124.dp else 96.dp
         val pillWPx = with(density) { pillW.toPx() }
         // Keep the pill on screen, centred on the camera.
         val left = (camX - pillWPx / 2).coerceIn(with(density) { 8.dp.toPx() }, widthPx - pillWPx - with(density) { 8.dp.toPx() })
@@ -152,17 +140,6 @@ fun PerchStatusBar(ink: Ink, modifier: Modifier = Modifier) {
             if (!open) {
                 Row(Modifier.height(pillH).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     when {
-                        plugged -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Bolt, null, Modifier.size(15.dp), tint = Color(0xFF34C759))
-                                Text("Charging", Modifier.padding(start = 4.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            Text("${battery.level}%", color = Color(0xFF34C759), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                        battery.charging -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Bolt, "Charging", Modifier.size(13.dp), tint = Color(0xFF34C759))
-                            Text("${battery.level}%", color = Color(0xFF34C759), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
                         track?.playing == true -> Beat()
                         else -> Icon(Icons.Rounded.LockOpen, "Unlocked", Modifier.size(12.dp), tint = Color.White)
                     }
@@ -192,17 +169,7 @@ private fun IslandOpen(launcher: app.perch.launcher.Launcher, track: app.perch.l
                 }
             }
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Bolt, null, Modifier.size(18.dp), tint = if (battery.charging) Color(0xFF34C759) else Color.White.copy(alpha = 0.6f))
-                Text(
-                    when {
-                        battery.charging && battery.toFullMs > 0 -> "${battery.level}% · full in ${battery.toFullMs / 60_000} min"
-                        battery.charging -> "${battery.level}% · charging"
-                        else -> "${battery.level}% battery"
-                    },
-                    Modifier.padding(start = 6.dp), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                )
-            }
+            Text("Nothing playing", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -240,18 +207,18 @@ private fun SlimBattery(level: Int, charging: Boolean, color: Color) {
     val fill = if (warn == color) color else warn
     Row(verticalAlignment = Alignment.CenterVertically) {
         // No bolt here: the island already shows when it's charging.
-        Box(Modifier.size(width = 32.dp, height = 15.dp), Alignment.Center) {
+        Box(Modifier.size(width = 23.dp, height = 11.dp), Alignment.Center) {
             Canvas(Modifier.matchParentSize()) {
-                val r = CornerRadius(4.4.dp.toPx())
+                val r = CornerRadius(3.2.dp.toPx())
                 drawRoundRect(color.copy(alpha = 0.35f), cornerRadius = r)
                 drawRoundRect(fill, size = Size(size.width * (level.coerceIn(0, 100) / 100f), size.height), cornerRadius = r)
             }
             Text(
                 if (level >= 0) "$level" else "", color = if (level >= 50 || fill != color) Color(0xFF111418) else color,
-                fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 12.5.sp, letterSpacing = (-0.2).sp,
+                fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 10.sp, letterSpacing = (-0.2).sp,
             )
         }
-        Canvas(Modifier.padding(start = 1.dp).size(width = 2.dp, height = 6.dp)) { drawRoundRect(color.copy(alpha = 0.4f), cornerRadius = CornerRadius(1.dp.toPx())) }
+        Canvas(Modifier.padding(start = 1.dp).size(width = 1.6.dp, height = 4.dp)) { drawRoundRect(color.copy(alpha = 0.4f), cornerRadius = CornerRadius(1.dp.toPx())) }
     }
 }
 
