@@ -199,15 +199,19 @@ object NovaBackup {
         if (dock.isNotEmpty()) layout = layout.copy(dockCols = dock.size.coerceIn(4, 6))
         var slot = 0
         for (row in dock) {
-            val item: ((Long) -> app.perch.launcher.data.Item)? = when (row.type) {
-                FOLDER -> inFolder(row).let { inside ->
-                    when (inside.size) {
-                        0 -> null
-                        1 -> { id -> AppItem(id, inside.single()) }
-                        else -> { id -> FolderItem(id, row.title?.takeIf { t -> t.isNotBlank() } ?: "Folder", inside) }.also { folders++ }
+            val item: ((Long) -> app.perch.launcher.data.Item)? = if (row.type == FOLDER) {
+                val inside = inFolder(row)
+                val name = row.title?.takeIf { t -> t.isNotBlank() } ?: "Folder"
+                when (inside.size) {
+                    0 -> null
+                    1 -> fun(id: Long): app.perch.launcher.data.Item = AppItem(id, inside.single())
+                    else -> {
+                        folders++
+                        fun(id: Long): app.perch.launcher.data.Item = FolderItem(id, name, inside)
                     }
                 }
-                else -> app(row)?.let { key -> { id: Long -> AppItem(id, key) } }
+            } else {
+                app(row)?.let { key -> fun(id: Long): app.perch.launcher.data.Item = AppItem(id, key) }
             }
             if (item == null) continue
             apps++
