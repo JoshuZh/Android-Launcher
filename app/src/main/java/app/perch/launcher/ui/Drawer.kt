@@ -373,8 +373,9 @@ private fun TabPills(
 ) {
     val scheme = MaterialTheme.colorScheme
     val wobble = rememberInfiniteTransition(label = "tabs").animateFloat(-1.2f, 1.2f, infiniteRepeatable(tween(260), RepeatMode.Reverse), label = "wobble")
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
+    // Centred when the tabs fit, scrolling from the left when they don't.
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -416,7 +417,7 @@ private fun TabPills(
                 )
             }
         }
-    }
+    } }
 }
 
 /** Deleting a custom tab, or hiding Work, Private or the category tabs. */

@@ -20,6 +20,7 @@ import app.perch.launcher.data.StarterStack
 import app.perch.launcher.data.Usage
 import app.perch.launcher.data.WidgetItem
 import app.perch.launcher.system.BatteryWatch
+import app.perch.launcher.system.BluetoothBatteries
 import app.perch.launcher.system.NowPlaying
 import app.perch.launcher.system.SystemActions
 import app.perch.launcher.widgets.Widgets
@@ -59,7 +60,9 @@ class Launcher(private val app: Application) {
     val widgets = Widgets(app)
     val system = SystemActions(app, repository::user)
     val nowPlaying = NowPlaying(app)
-    val battery = BatteryWatch(app)
+    // Always on, so the battery widget has a day of readings to draw and to work out the time left.
+    val battery = BatteryWatch(app).also { it.start() }
+    val gadgets = BluetoothBatteries(app)
 
     /** Installed apps with the user's own names and categories applied. Null until loaded. */
     val apps: StateFlow<List<AppEntry>?> = combine(repository.apps, settings.flow) { apps, prefs ->

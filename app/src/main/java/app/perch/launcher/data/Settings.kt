@@ -88,6 +88,8 @@ data class Settings(
     val ownIconsVersion: Int = 0,
     /** Widgets and the dock look like frosted, curved glass with a bright edge. */
     val liquidGlass: Boolean = true,
+    /** Glass widgets take their colour from the phone's theme rather than straight from the wallpaper. */
+    val widgetsFollowTheme: Boolean = true,
     /** A short glow and a note at the top when the phone starts charging. */
     val chargingGlow: Boolean = true,
     val homeLabels: Boolean = true,

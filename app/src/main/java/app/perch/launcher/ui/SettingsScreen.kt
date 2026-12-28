@@ -1,5 +1,7 @@
 package app.perch.launcher.ui
 
+import app.perch.launcher.data.GadgetKind
+import app.perch.launcher.data.GadgetItem
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -153,16 +155,31 @@ private fun MainSettings(
         Heading("Look")
         Choice("Theme", settings.preset, ThemePreset.entries, { it.label }, note = settings.preset.detail) { v ->
             change { v.applyTo(it) }
-            launcher.layout.update { it.withTheme(v) }
+            launcher.layout.update { l ->
+                val themed = l.withTheme(v)
+                // Mono is built round the big clock, so it brings one if there isn't one already.
+                val hasClock = themed.placed.any { (it.item as? GadgetItem)?.kind == GadgetKind.BIG_CLOCK }
+                if (v == ThemePreset.MONO && !hasClock) themed.add(0, 4 * themed.span, 3 * themed.span) { GadgetItem(it, GadgetKind.BIG_CLOCK, v.widgets) } else themed
+            }
         }
         Toggle("Match wallpaper", "Tints glass widgets and the dock with your wallpaper’s colour, and picks text that reads well on it", settings.matchWallpaper) { v -> change { it.copy(matchWallpaper = v) } }
         Choice("Light or dark", settings.theme, ThemeMode.entries, { it.label }) { v -> change { it.copy(theme = v) } }
+        Toggle("Widgets follow the phone's theme", "Glass widgets take the theme's colour, so they match the rest of the phone", settings.widgetsFollowTheme) { v -> change { it.copy(widgetsFollowTheme = v) } }
         Toggle("Liquid glass", "Widgets and the dock look like curved glass with a bright edge", settings.liquidGlass) { v -> change { it.copy(liquidGlass = v) } }
         Toggle("Charging glow", "A soft light and a note at the top when you plug in", settings.chargingGlow) { v -> change { it.copy(chargingGlow = v) } }
 
         Heading("Icons")
         IconSample()
         Choice("Icon colour", settings.iconColor, IconColor.entries, { it.label }, note = settings.iconColor.detail) { v -> change { it.copy(iconColor = v, themedIcons = v != IconColor.ORIGINAL) } }
+        Toggle(
+            "All icons the same colour", "Every icon gets exactly the same colours, with nothing of each app's own",
+            settings.iconColor != IconColor.ORIGINAL && settings.iconOwnHint < 0.02f,
+        ) { v ->
+            change {
+                if (v) it.copy(iconOwnHint = 0f, iconColor = if (it.iconColor == IconColor.ORIGINAL) IconColor.THEME else it.iconColor, themedIcons = true)
+                else it.copy(iconOwnHint = 0.2f)
+            }
+        }
         if (settings.iconColor == IconColor.CUSTOM) {
             Swatches("Colour", settings.iconPick, allowAuto = false) { v -> change { it.copy(iconPick = v ?: it.iconPick) } }
         }

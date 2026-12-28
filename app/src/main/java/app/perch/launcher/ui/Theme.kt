@@ -54,6 +54,9 @@ val LocalIconBlend = compositionLocalOf { 0f }
 /** Glass widgets and the dock are drawn as liquid glass: a curved, bright rim and a soft sheen. */
 val LocalLiquidGlass = compositionLocalOf { true }
 
+/** Glass widgets take their colour from the phone's theme. */
+val LocalWidgetsFollowTheme = compositionLocalOf { true }
+
 @Composable
 fun isDark(mode: ThemeMode) = when (mode) {
     ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -88,6 +91,7 @@ fun PerchTheme(settings: Settings, content: @Composable () -> Unit) {
                 own = settings.ownIconsVersion,
             ),
             LocalLiquidGlass provides settings.liquidGlass,
+            LocalWidgetsFollowTheme provides settings.widgetsFollowTheme,
             LocalIconBlend provides if (settings.iconColor != IconColor.ORIGINAL || !settings.matchWallpaper) 0f else settings.iconBlend,
             content = content,
         )

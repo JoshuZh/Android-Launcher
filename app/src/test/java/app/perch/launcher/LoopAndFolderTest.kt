@@ -46,3 +46,26 @@ class OwnIconNamesTest {
         assertEquals("comwhatsapp", app.perch.launcher.apps.OwnIcons.norm("com.whatsapp"))
     }
 }
+
+class BatteryMathTest {
+    private fun s(min: Int, level: Int, charging: Boolean = false) =
+        app.perch.launcher.system.BatterySample(min * 60_000L, level, charging)
+
+    @Test fun timeLeftFromTheDrainSinceUnplugging() {
+        // Unplugged at 100%, now 90% an hour later: about nine more hours.
+        val history = listOf(s(0, 100, true), s(10, 100), s(70, 90))
+        val left = app.perch.launcher.system.BatteryWatch.timeLeft(history, 70 * 60_000L, 90)!!
+        assertEquals(9 * 60, (left / 60_000).toInt())
+    }
+
+    @Test fun noGuessWithoutEnoughToGoOn() {
+        val history = listOf(s(0, 80), s(5, 79))
+        assertEquals(null, app.perch.launcher.system.BatteryWatch.timeLeft(history, 5 * 60_000L, 79))
+    }
+
+    @Test fun monoMakesEveryIconTheSameColour() {
+        val s = app.perch.launcher.data.ThemePreset.MONO.applyTo(app.perch.launcher.data.Settings())
+        assertEquals(app.perch.launcher.data.IconColor.CUSTOM, s.iconColor)
+        assertEquals(0f, s.iconOwnHint)
+    }
+}
