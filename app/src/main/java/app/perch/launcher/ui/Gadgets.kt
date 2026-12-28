@@ -236,7 +236,7 @@ private fun GText(
 private fun gadgetClick(home: HomeScope, id: Long, kind: GadgetKind): (Rect) -> Unit = {
     val launcher = home.state.launcher
     when (kind) {
-        GadgetKind.DIGITAL_CLOCK, GadgetKind.ANALOG_CLOCK -> launcher.system.openClock()
+        GadgetKind.DIGITAL_CLOCK, GadgetKind.ANALOG_CLOCK, GadgetKind.BIG_CLOCK -> launcher.system.openClock()
         GadgetKind.DATE, GadgetKind.MONTH -> launcher.system.openCalendar()
         GadgetKind.NOTE -> home.state.editing = id
         GadgetKind.MUSIC -> if (launcher.nowPlaying.allowed.value) launcher.nowPlaying.openPlayer() else launcher.system.openDotsSettings()
