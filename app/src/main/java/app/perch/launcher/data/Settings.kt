@@ -49,6 +49,13 @@ data class Settings(
     val homeLabels: Boolean = true,
     val dockBackground: Boolean = false,
     val pageDots: Boolean = false,
+    /** How far the dock sits above or below its normal place, in dp. Negative is lower. */
+    val dockLift: Int = -10,
+    val preset: ThemePreset = ThemePreset.PERCH,
+    /** Tints glass widgets and the dock with the wallpaper's own colour, and picks text colours that read on it. */
+    val matchWallpaper: Boolean = true,
+    /** Kept out of the home screen, search and suggestions, and shown in the drawer's Private tab once unlocked. */
+    val privateApps: Set<AppKey> = emptySet(),
     val drawerCols: Int = 4,
     val drawerCategories: Boolean = true,
     val drawerSuggestions: Boolean = true,

@@ -2,6 +2,10 @@ package app.perch.launcher
 
 import android.app.Activity
 import android.app.ActivityOptions
+import android.app.KeyguardManager
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.CancellationSignal
 import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
@@ -35,6 +39,7 @@ import app.perch.launcher.ui.HomeActions
 import app.perch.launcher.ui.HomeScreen
 import app.perch.launcher.ui.HomeState
 import app.perch.launcher.ui.Ink
+import app.perch.launcher.ui.LocalWallTint
 import app.perch.launcher.ui.PerchTheme
 import app.perch.launcher.ui.isDark
 import app.perch.launcher.widgets.Widgets
@@ -47,6 +52,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     private val wallpaper by lazy { WallpaperManager.getInstance(this) }
 
     private var ink by mutableStateOf(Ink.OnDark)
+    private var wallTint by mutableStateOf<androidx.compose.ui.graphics.Color?>(null)
     private var isDefaultHome by mutableStateOf(true)
 
     /** A widget part way through being added: Android may ask permission, then the widget may ask for setup. */
@@ -55,6 +61,8 @@ class MainActivity : ComponentActivity(), HomeActions {
     private data class PendingWidget(val id: Int, val w: Int, val h: Int, val page: Int)
 
     private val askHome = registerForActivityResult(StartActivityForResult()) { isDefaultHome = launcher.system.isDefaultHome() }
+
+    private val confirmLock = registerForActivityResult(StartActivityForResult()) { if (it.resultCode == Activity.RESULT_OK) state.privateOpen = true }
 
     private val bindWidget = registerForActivityResult(StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) setUpWidget() else abandonWidget()
@@ -81,7 +89,7 @@ class MainActivity : ComponentActivity(), HomeActions {
 
         setContent {
             val settings by launcher.settings.flow.collectAsStateWithLifecycle()
-            CompositionLocalProvider(LocalLauncher provides launcher) {
+            CompositionLocalProvider(LocalLauncher provides launcher, LocalWallTint provides wallTint.takeIf { settings.matchWallpaper }) {
                 PerchTheme(settings) {
                     val dark = isDark(settings.theme)
                     val drawerOpen = state.drawer.targetValue > 0.5f
@@ -101,6 +109,12 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun onStart() {
         super.onStart()
         launcher.widgets.host.startListening()
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        // Back from an app: let the home screen settle in, unless something is open over it.
+        if (state.drawer.value == 0f && state.openFolder == null) state.playSettle()
     }
 
     override fun onResume() {
@@ -129,9 +143,15 @@ class MainActivity : ComponentActivity(), HomeActions {
     }
 
     private fun useInkFor(colors: WallpaperColors?) {
-        val wantsDarkText = Build.VERSION.SDK_INT >= 31 && colors != null &&
-            colors.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0
+        val primary = colors?.primaryColor
+        // Android 12 says outright whether dark text suits the wallpaper. Before that, judge by its main colour.
+        val wantsDarkText = when {
+            colors == null -> false
+            Build.VERSION.SDK_INT >= 31 -> colors.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0
+            else -> primary != null && primary.luminance() > 0.6f
+        }
         ink = if (wantsDarkText) Ink.OnLight else Ink.OnDark
+        wallTint = primary?.let { androidx.compose.ui.graphics.Color(it.toArgb()) }
     }
 
     // region HomeActions
@@ -147,6 +167,30 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 
     override fun askToBeHome() = askHome.launch(launcher.system.homeRoleRequest())
+
+    override fun unlockPrivate() {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard == null || !keyguard.isDeviceSecure) {
+            state.privateOpen = true
+            launcher.system.say("Set a screen lock in Android settings to keep Private apps locked")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            BiometricPrompt.Builder(this)
+                .setTitle("Unlock Private apps")
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                .build()
+                .authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                        state.privateOpen = true
+                    }
+                })
+        } else {
+            @Suppress("DEPRECATION")
+            val ask = keyguard.createConfirmDeviceCredentialIntent("Unlock Private apps", null)
+            if (ask == null) state.privateOpen = true else confirmLock.launch(ask)
+        }
+    }
 
     override fun addWidget(info: AppWidgetProviderInfo, w: Int, h: Int) {
         val id = launcher.widgets.host.allocateAppWidgetId()

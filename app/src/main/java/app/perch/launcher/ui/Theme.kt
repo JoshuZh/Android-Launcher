@@ -43,6 +43,9 @@ private val Dark = darkColorScheme(
 
 val LocalIconStyle = compositionLocalOf { IconStyle() }
 
+/** The wallpaper's main colour when Match wallpaper is on, otherwise null. Glass panels and widgets take it on. */
+val LocalWallTint = compositionLocalOf<Color?> { null }
+
 @Composable
 fun isDark(mode: ThemeMode) = when (mode) {
     ThemeMode.SYSTEM -> isSystemInDarkTheme()

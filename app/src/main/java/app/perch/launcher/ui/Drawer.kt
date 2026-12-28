@@ -23,6 +23,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.Button
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -85,11 +89,12 @@ private sealed interface DrawerTab {
     data class All(override val apps: List<AppEntry>, val suggested: List<AppEntry>) : DrawerTab { override val label = "All" }
     data class Group(val category: Category, override val apps: List<AppEntry>) : DrawerTab { override val label = category.label }
     data class Work(override val apps: List<AppEntry>) : DrawerTab { override val label = "Work" }
+    data class Private(override val apps: List<AppEntry>) : DrawerTab { override val label = "Private" }
 }
 
 /** Every app, sorted into categories, with search on top. Slides over the home screen. */
 @Composable
-fun Drawer(home: HomeScope, apps: List<AppEntry>, usage: Usage, height: Float, modifier: Modifier = Modifier) {
+fun Drawer(home: HomeScope, apps: List<AppEntry>, locked: List<AppEntry>, usage: Usage, height: Float, modifier: Modifier = Modifier) {
     val state = home.state
     val settings = home.settings
     val scheme = MaterialTheme.colorScheme
@@ -166,7 +171,7 @@ fun Drawer(home: HomeScope, apps: List<AppEntry>, usage: Usage, height: Float, m
         if (state.query.isNotBlank()) {
             SearchResults(home, results, ink, Modifier.weight(1f).imePadding())
         } else {
-            AppPages(home, apps, usage, ink, isOpen, Modifier.weight(1f))
+            AppPages(home, apps, locked, usage, ink, isOpen, Modifier.weight(1f))
         }
     }
 }
@@ -257,9 +262,9 @@ private fun ResultAction(icon: ImageVector, text: String, detail: String?, onCli
 }
 
 @Composable
-private fun AppPages(home: HomeScope, apps: List<AppEntry>, usage: Usage, ink: Ink, isOpen: Boolean, modifier: Modifier) {
+private fun AppPages(home: HomeScope, apps: List<AppEntry>, locked: List<AppEntry>, usage: Usage, ink: Ink, isOpen: Boolean, modifier: Modifier) {
     val settings = home.settings
-    val tabs = remember(apps, settings.drawerCategories, settings.drawerSuggestions, settings.drawerCols, isOpen) {
+    val tabs = remember(apps, locked, settings.drawerCategories, settings.drawerSuggestions, settings.drawerCols, isOpen) {
         val now = System.currentTimeMillis()
         val suggested = if (settings.drawerSuggestions) {
             apps.filter { usage.score(it.key, now) > 0 }.sortedByDescending { usage.score(it.key, now) }.take(settings.drawerCols)
@@ -269,6 +274,7 @@ private fun AppPages(home: HomeScope, apps: List<AppEntry>, usage: Usage, ink: I
         buildList {
             add(DrawerTab.All(apps, suggested))
             apps.filter { it.isWork }.takeIf { it.isNotEmpty() }?.let { add(DrawerTab.Work(it)) }
+            add(DrawerTab.Private(locked))
             if (settings.drawerCategories) {
                 val groups = apps.groupBy { it.category }
                 Category.entries.forEach { category -> groups[category]?.let { add(DrawerTab.Group(category, it)) } }
@@ -299,7 +305,11 @@ private fun AppPages(home: HomeScope, apps: List<AppEntry>, usage: Usage, ink: I
             }
         }
         HorizontalPager(pager, Modifier.weight(1f), key = { tabs.getOrNull(it)?.label ?: it }) { page ->
-            tabs.getOrNull(page)?.let { AppPage(home, it, ink) }
+            when (val tab = tabs.getOrNull(page)) {
+                null -> Unit
+                is DrawerTab.Private -> if (!home.state.privateOpen) PrivateLocked(home, ink) else if (tab.apps.isEmpty()) PrivateEmpty(ink) else AppPage(home, tab, ink)
+                else -> AppPage(home, tab, ink)
+            }
         }
     }
 }
@@ -327,7 +337,7 @@ private fun AppPage(home: HomeScope, tab: DrawerTab, ink: Ink) {
                     HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = ink.color.copy(alpha = 0.12f))
                 }
             }
-            items(tab.apps, key = { it.key.raw }, contentType = { 0 }) { DrawerIcon(home, it, ink) }
+            itemsIndexed(tab.apps, key = { _, app -> app.key.raw }, contentType = { _, _ -> 0 }) { i, app -> DrawerIcon(home, app, ink, i / home.settings.drawerCols) }
         }
         if (showRail) {
             AlphabetRail(
@@ -340,12 +350,49 @@ private fun AppPage(home: HomeScope, tab: DrawerTab, ink: Ink) {
 }
 
 @Composable
-private fun DrawerIcon(home: HomeScope, app: AppEntry, ink: Ink) {
+private fun DrawerIcon(home: HomeScope, app: AppEntry, ink: Ink, row: Int = 0) {
     val icon = rememberIcon(app)
+    val drawer = home.state.drawer
     IconCell(
         app.label, ink,
         onClick = { home.open(app.key, it) },
         onHold = { home.state.hold(Held.FromDrawer(app.key), it) },
-        Modifier.fillMaxWidth().height(92.dp * home.settings.iconScale.coerceAtLeast(1f)),
+        Modifier.fillMaxWidth().height(92.dp * home.settings.iconScale.coerceAtLeast(1f))
+            // Rows rise into place one after another as the drawer opens, the lower ones a touch later.
+            .graphicsLayer {
+                val left = 1f - drawer.value.coerceIn(0f, 1f)
+                translationY = left * (24.dp.toPx() + row.coerceAtMost(8) * 10.dp.toPx())
+                alpha = 1f - left * 0.6f
+            },
     ) { IconImage(icon, 54.dp * home.settings.iconScale, it, home.hasDot(app.key)) }
+}
+
+/** The Private tab before it is unlocked with the phone's own screen lock. */
+@Composable
+private fun PrivateLocked(home: HomeScope, ink: Ink) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(Icons.Outlined.Lock, null, Modifier.size(40.dp), tint = ink.color.copy(alpha = 0.8f))
+        Text("Private apps", color = ink.color, style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Unlock with your screen lock to see them. They lock again when you close the drawer.",
+            color = ink.color.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Button({ home.state.onUnlockPrivate() }) { Text("Unlock") }
+    }
+}
+
+@Composable
+private fun PrivateEmpty(ink: Ink) {
+    Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
+        Text(
+            "No private apps yet. Hold an app in the drawer and choose Move to Private.",
+            color = ink.color.copy(alpha = 0.75f), style = MaterialTheme.typography.bodyLarge,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
 }

@@ -51,6 +51,7 @@ interface HomeActions {
     fun addWidget(info: AppWidgetProviderInfo, w: Int, h: Int)
     fun openSettings()
     fun askToBeHome()
+    fun unlockPrivate()
 }
 
 @Composable
@@ -63,7 +64,11 @@ fun HomeScreen(state: HomeState, actions: HomeActions, ink: Ink, isDefaultHome: 
     val dots by NotificationDotsService.dots.collectAsStateWithLifecycle()
 
     val byKey = remember(apps) { apps.orEmpty().associateBy { it.key } }
-    val visible = remember(apps, settings.hidden) { apps.orEmpty().filter { it.key !in settings.hidden } }
+    val visible = remember(apps, settings.hidden, settings.privateApps) {
+        apps.orEmpty().filter { it.key !in settings.hidden && it.key !in settings.privateApps }
+    }
+    val locked = remember(apps, settings.privateApps) { apps.orEmpty().filter { it.key in settings.privateApps } }
+    state.onUnlockPrivate = actions::unlockPrivate
     val openShortcut = { item: ShortcutItem, from: Rect ->
         val shortcut = launcher.pinned(item)
         if (shortcut != null) actions.open(shortcut, from) else launcher.system.say("That shortcut no longer works")
@@ -90,15 +95,16 @@ fun HomeScreen(state: HomeState, actions: HomeActions, ink: Ink, isDefaultHome: 
         val surface = Modifier.homeGestures(state, height, settings.swipeDown, settings.doubleTap, settings.pinch, actions::openSettings)
             .graphicsLayer {
                 val open = state.drawer.value
-                alpha = 1f - (open * 1.6f).coerceAtMost(1f)
-                scaleX = 1f - 0.06f * open
+                val settle = state.settle.value
+                alpha = (1f - (open * 1.6f).coerceAtMost(1f)) * (0.35f + 0.65f * settle)
+                scaleX = (1f - 0.06f * open) * (0.93f + 0.07f * settle)
                 scaleY = scaleX
             }
             .blur(folderBlur)
             .hiddenFromScreenReaders(drawerOpen)
         if (settings.homeStyle == HomeStyle.GRID) GridHome(home, surface) else ListHome(home, visible, surface)
 
-        Drawer(home, visible, usage, height, Modifier.hiddenFromScreenReaders(!drawerOpen))
+        Drawer(home, visible, locked, usage, height, Modifier.hiddenFromScreenReaders(!drawerOpen))
 
         state.openFolder?.let { id -> layout.folder(id)?.let { FolderOverlay(home, it) } }
         state.resizing?.let { ResizeOverlay(home, it) }

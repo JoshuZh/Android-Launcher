@@ -9,7 +9,6 @@ import app.perch.launcher.data.AppItem
 import app.perch.launcher.data.AppKey
 import app.perch.launcher.data.Backup
 import app.perch.launcher.data.Category
-import app.perch.launcher.data.ClockItem
 import app.perch.launcher.data.DOCK
 import app.perch.launcher.data.Cell
 import app.perch.launcher.data.HomeLayout
@@ -136,8 +135,7 @@ class Launcher(private val app: Application) {
         val personal = installed.filter { !it.isWork && it.key.pkg != app.packageName }
         val dock = StarterApps.dock(app, personal)
         val rest = StarterApps.home(personal, dock)
-        var layout = HomeLayout(dockCols = dock.size.coerceIn(3, 5), favorites = dock + rest).place(Cell(0, 0, 0), 4, 1) { ClockItem(it) }
-            .place(Cell(0, 0, 1), 4, 2) { StackItem(it, StarterStack) }
+        var layout = HomeLayout(dockCols = dock.size.coerceIn(3, 5), favorites = dock + rest).place(Cell(0, 0, 0), 4, 2) { StackItem(it, StarterStack) }
         dock.forEachIndexed { x, key -> layout = layout.place(Cell(DOCK, x, 0)) { AppItem(it, key) } }
         rest.forEachIndexed { i, key ->
             val cell = Cell(0, i % layout.cols, layout.rows - 1 - i / layout.cols)

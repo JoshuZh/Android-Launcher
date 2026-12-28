@@ -11,6 +11,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.State
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.PI
+import kotlin.math.abs
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import kotlin.math.sin
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.animation.core.animateDpAsState
@@ -139,17 +144,31 @@ fun GridHome(home: HomeScope, modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 8.dp)) {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val tint = LocalWallTint.current
+    Column(modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 8.dp)) {
         HorizontalPager(
             pager,
             Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).onGloballyPositioned { state.gridBounds = it.boundsInRoot() },
             userScrollEnabled = !dragging && state.resizing == null,
             beyondViewportPageCount = 1,
         ) { page ->
-            CellGrid(home, page, home.layout.cols, home.layout.rows, Modifier.fillMaxSize())
+            // Neighbouring pages sit back a little and fade as they slide, which gives paging some depth.
+            CellGrid(
+                home, page, home.layout.cols, home.layout.rows,
+                Modifier.fillMaxSize().graphicsLayer {
+                    val away = abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceAtMost(1f)
+                    alpha = 1f - 0.35f * away
+                    scaleX = 1f - 0.05f * away
+                    scaleY = scaleX
+                },
+            )
         }
         if (home.settings.pageDots) PageDots(pageCount, pager.currentPage, home.ink, Modifier.align(Alignment.CenterHorizontally))
-        Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp).then(if (home.settings.dockBackground) Modifier.glass(home.ink) else Modifier)) {
+        Box(
+            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = (navBottom + home.settings.dockLift.dp).coerceAtLeast(0.dp)).padding(horizontal = 4.dp)
+                .then(if (home.settings.dockBackground) Modifier.glass(home.ink, tint) else Modifier),
+        ) {
             CellGrid(
                 home, DOCK, home.layout.dockCols, 1,
                 Modifier.fillMaxWidth().height(84.dp).onGloballyPositioned { state.dockBounds = it.boundsInRoot() },
@@ -162,11 +181,12 @@ fun GridHome(home: HomeScope, modifier: Modifier = Modifier) {
  * A soft frosted panel. Android draws the wallpaper behind the launcher's window, so it can't be blurred
  * from here: a light tint and a fine edge give the same feel without the cost.
  */
-private fun Modifier.glass(ink: Ink): Modifier {
+private fun Modifier.glass(ink: Ink, tint: Color?): Modifier {
     val shape = RoundedCornerShape(30.dp)
     val onDark = ink.shadow != null
+    val base = if (tint != null) androidx.compose.ui.graphics.lerp(Color.White, tint, 0.45f) else Color.White
     return clip(shape)
-        .background(Color.White.copy(alpha = if (onDark) 0.16f else 0.42f), shape)
+        .background(base.copy(alpha = if (onDark) 0.18f else 0.42f), shape)
         .border(0.5.dp, Color.White.copy(alpha = if (onDark) 0.22f else 0.6f), shape)
 }
 

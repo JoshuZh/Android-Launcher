@@ -14,6 +14,10 @@ import app.perch.launcher.data.restyle
 import app.perch.launcher.data.setNote
 import app.perch.launcher.data.setStack
 import app.perch.launcher.data.smartPick
+import app.perch.launcher.data.Settings
+import app.perch.launcher.data.ThemePreset
+import app.perch.launcher.data.withTheme
+import app.perch.launcher.data.IconShape
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -61,5 +65,20 @@ class GadgetsTest {
         assertEquals(false, item.smart)
         // A stack always keeps at least one widget.
         assertEquals(item, layout.setStack(id, emptyList(), smart = true).placed.single().item)
+    }
+
+    @Test fun themesSetTheLookAndEveryWidget() {
+        val layout = HomeLayout()
+            .place(Cell(0, 0, 0), 4, 2) { StackItem(it, stack) }
+            .place(Cell(0, 0, 2), 2, 2) { GadgetItem(it, GadgetKind.NOTE) }
+        val themed = layout.withTheme(ThemePreset.MINIMAL)
+        themed.placed.forEach {
+            val style = (it.item as? GadgetItem)?.style ?: (it.item as StackItem).style
+            assertEquals(Backdrop.NONE, style.backdrop)
+        }
+        val settings = ThemePreset.MINIMAL.applyTo(Settings(homeLabels = true))
+        assertEquals(IconShape.CIRCLE, settings.iconShape)
+        assertEquals(false, settings.homeLabels)
+        assertEquals(ThemePreset.MINIMAL, settings.preset)
     }
 }

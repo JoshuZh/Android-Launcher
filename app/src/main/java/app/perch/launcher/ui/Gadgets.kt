@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -147,13 +148,15 @@ private fun GadgetFrame(
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val tint = LocalWallTint.current
+    // Android 12 and later already take the accent from the wallpaper; earlier versions borrow it here.
+    val accent = if (android.os.Build.VERSION.SDK_INT < 31 && tint != null) tint else MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(style.corners.dp)
     val onDark = ink.shadow != null
     val solid = Color(style.color)
     val background = when (style.backdrop) {
         Backdrop.NONE -> Color.Transparent
-        Backdrop.GLASS -> Color.White.copy(alpha = (if (onDark) 0.22f else 0.55f) * style.opacity)
+        Backdrop.GLASS -> (if (tint != null) lerp(Color.White, tint, 0.45f) else Color.White).copy(alpha = (if (onDark) 0.24f else 0.55f) * style.opacity)
         Backdrop.SOLID -> solid.copy(alpha = style.opacity)
     }
     val color = when (style.text) {
@@ -454,9 +457,9 @@ private fun AppsFace(home: HomeScope, w: Int, onHold: (Rect) -> Unit) {
     val launcher = LocalLauncher.current
     val usage by launcher.usage.flow.collectAsStateWithLifecycle()
     val count = (w.coerceAtLeast(1) * 1).coerceIn(2, 6)
-    val apps = remember(usage, home.apps, home.settings.hidden) {
+    val apps = remember(usage, home.apps, home.settings.hidden, home.settings.privateApps) {
         val now = System.currentTimeMillis()
-        val visible = home.apps.values.filter { it.key !in home.settings.hidden && !it.isWork }
+        val visible = home.apps.values.filter { it.key !in home.settings.hidden && it.key !in home.settings.privateApps && !it.isWork }
         val used = visible.filter { usage.score(it.key, now) > 0 }.sortedByDescending { usage.score(it.key, now) }
         (used + visible.sortedBy { it.label.lowercase() }).distinctBy { it.key }.take(count)
     }

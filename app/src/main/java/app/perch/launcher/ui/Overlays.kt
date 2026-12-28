@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -222,6 +223,18 @@ private fun AppMenu(
             }
         }
         MenuRow(Icons.Outlined.Category, "Change category") { act { state.recategorising = app } }
+        val isPrivate = app in home.settings.privateApps
+        MenuRow(Icons.Outlined.Lock, if (isPrivate) "Remove from Private" else "Move to Private") {
+            act {
+                if (isPrivate) {
+                    launcher.settings.update { it.copy(privateApps = it.privateApps - app) }
+                } else {
+                    launcher.settings.update { it.copy(privateApps = it.privateApps + app) }
+                    launcher.layout.update { l -> l.prune { _, _, key -> key == app } }
+                    launcher.system.say("Moved to the Private tab in the app drawer")
+                }
+            }
+        }
         MenuRow(Icons.Outlined.VisibilityOff, "Hide app") {
             act {
                 launcher.settings.update { it.copy(hidden = it.hidden + app) }
@@ -434,6 +447,22 @@ fun HomeMenuSheet(home: HomeScope, toSettings: () -> Unit) {
             SheetButton(Icons.Outlined.Settings, "Settings") {
                 state.sheet = null
                 toSettings()
+            }
+        }
+        if (home.settings.homeStyle == HomeStyle.GRID) {
+            // Right here, so the dock can be nudged while looking at it.
+            Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
+                Text("Dock position", style = MaterialTheme.typography.titleSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Lower", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.material3.Slider(
+                        home.settings.dockLift.toFloat(),
+                        { v -> state.launcher.settings.update { it.copy(dockLift = v.roundToInt()) } },
+                        Modifier.weight(1f).padding(horizontal = 12.dp),
+                        valueRange = -24f..40f,
+                    )
+                    Text("Higher", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

@@ -57,6 +57,8 @@ import app.perch.launcher.data.HomeStyle
 import app.perch.launcher.data.IconShape
 import app.perch.launcher.data.Settings
 import app.perch.launcher.data.ThemeMode
+import app.perch.launcher.data.withTheme
+import app.perch.launcher.data.ThemePreset
 import app.perch.launcher.system.GestureService
 import app.perch.launcher.system.NotificationDotsService
 import kotlin.math.roundToInt
@@ -122,10 +124,16 @@ private fun MainSettings(
             Toggle("App names", null, settings.homeLabels) { v -> change { it.copy(homeLabels = v) } }
             Toggle("Dock background", "Off lets the dock blend into the wallpaper", settings.dockBackground) { v -> change { it.copy(dockBackground = v) } }
             Toggle("Page dots", "Shows which home screen page you are on", settings.pageDots) { v -> change { it.copy(pageDots = v) } }
+            Range("Dock position", settings.dockLift.toFloat(), -24f..40f, { if (it.roundToInt() == 0) "Normal" else if (it < 0) "Lower" else "Higher" }) { v -> change { it.copy(dockLift = v.roundToInt()) } }
         }
 
         Heading("Look")
-        Choice("Theme", settings.theme, ThemeMode.entries, { it.label }) { v -> change { it.copy(theme = v) } }
+        Choice("Theme", settings.preset, ThemePreset.entries, { it.label }, note = settings.preset.detail) { v ->
+            change { v.applyTo(it) }
+            launcher.layout.update { it.withTheme(v) }
+        }
+        Toggle("Match wallpaper", "Tints glass widgets and the dock with your wallpaper’s colour, and picks text that reads well on it", settings.matchWallpaper) { v -> change { it.copy(matchWallpaper = v) } }
+        Choice("Light or dark", settings.theme, ThemeMode.entries, { it.label }) { v -> change { it.copy(theme = v) } }
         Range("Icon size", settings.iconScale, 0.75f..1.35f, { "${(it * 100).roundToInt()}%" }) { v -> change { it.copy(iconScale = v) } }
         Choice("Icon shape", settings.iconShape, IconShape.entries, { it.label }) { v -> change { it.copy(iconShape = v) } }
         val packs = remember { IconPack.installed(context) }

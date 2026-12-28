@@ -63,6 +63,12 @@ enum class Sheet { HOME_MENU, WIDGETS }
 class HomeState(val launcher: Launcher, private val scope: CoroutineScope) {
     /** 0 is closed, 1 is open. Follows the finger during a swipe. */
     val drawer = Animatable(0f)
+    /** 0 to 1. Plays when you come back from an app, so the home screen settles in gently. */
+    val settle = Animatable(1f)
+    /** Whether the drawer's Private tab has been unlocked. It locks again whenever the drawer closes. */
+    var privateOpen by mutableStateOf(false)
+    /** Asks for the screen lock, then sets [privateOpen]. Set by the home screen. */
+    var onUnlockPrivate: () -> Unit = {}
     var focusSearch by mutableStateOf(false)
     var query by mutableStateOf("")
 
@@ -98,8 +104,16 @@ class HomeState(val launcher: Launcher, private val scope: CoroutineScope) {
         scope.launch { drawer.animateTo(1f, spring(stiffness = 500f)) }
     }
 
+    fun playSettle() {
+        scope.launch {
+            settle.snapTo(0f)
+            settle.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 260f))
+        }
+    }
+
     fun closeDrawer() {
         pulledTo = null
+        privateOpen = false
         scope.launch {
             drawer.animateTo(0f, spring(stiffness = 500f))
             query = ""
