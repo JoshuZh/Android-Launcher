@@ -18,8 +18,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
 class NovaImportTest {
     private val installed = listOf("com.whatsapp", "com.tencent.mm", "com.android.chrome", "com.spotify.music", "com.google.android.youtube", "com.android.camera")
     private val resolve = { pkg: String, _: String? -> if (pkg in installed) AppKey(pkg, "$pkg.Main", 0) else null }
