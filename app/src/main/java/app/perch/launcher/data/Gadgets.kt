@@ -25,7 +25,7 @@ enum class GadgetKind(val label: String, val detail: String, val w: Int, val h: 
 val StarterStack = listOf(GadgetKind.DATE, GadgetKind.APPS, GadgetKind.MUSIC, GadgetKind.NOTE)
 
 @Serializable
-enum class Backdrop(val label: String) { NONE("None"), GLASS("Glass"), SOLID("Colour") }
+enum class Backdrop(val label: String) { NONE("None"), GLASS("Glass"), SOLID("Colour"), THEME("Theme card") }
 
 @Serializable
 enum class TextTint(val label: String) { AUTO("Auto"), WHITE("White"), BLACK("Black"), ACCENT("Accent") }

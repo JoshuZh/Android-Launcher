@@ -106,6 +106,16 @@ fun PerchTheme(settings: Settings, content: @Composable () -> Unit) {
                 borderColor = settings.iconBorderColor?.toInt(),
                 auto = settings.autoIcons,
                 own = settings.ownIconsVersion,
+                plate = when (settings.iconColor) {
+                    IconColor.LIGHT -> 0xFFF1F3F4.toInt()
+                    IconColor.DARK -> 0xFF2A2E35.toInt()
+                    else -> null
+                },
+                glyph = when (settings.iconColor) {
+                    IconColor.LIGHT -> 0xFF5F6368.toInt()
+                    IconColor.DARK -> 0xFFE3E5E8.toInt()
+                    else -> null
+                },
             ),
             LocalLiquidGlass provides settings.liquidGlass,
             LocalWidgetsFollowTheme provides settings.widgetsFollowTheme,

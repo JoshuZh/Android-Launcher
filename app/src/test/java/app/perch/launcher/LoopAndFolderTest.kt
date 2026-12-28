@@ -3,6 +3,7 @@ package app.perch.launcher
 import app.perch.launcher.data.AppKey
 import app.perch.launcher.data.FolderItem
 import app.perch.launcher.data.HomeLayout
+import app.perch.launcher.data.withTheme
 import app.perch.launcher.ui.PageLoop
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -67,5 +68,22 @@ class BatteryMathTest {
         val s = app.perch.launcher.data.ThemePreset.MONO.applyTo(app.perch.launcher.data.Settings())
         assertEquals(app.perch.launcher.data.IconColor.CUSTOM, s.iconColor)
         assertEquals(0f, s.iconOwnHint)
+    }
+}
+
+class CleanThemeTest {
+    @Test fun cleanGivesWhiteCircleSimpleIcons() {
+        val s = app.perch.launcher.data.ThemePreset.CLEAN.applyTo(app.perch.launcher.data.Settings())
+        assertEquals(app.perch.launcher.data.IconColor.LIGHT, s.iconColor)
+        assertEquals(app.perch.launcher.data.IconShape.CIRCLE, s.iconShape)
+        assertTrue(s.simpleIcons)
+    }
+
+    @Test fun cleanMakesTheSearchBarWhite() {
+        val layout = HomeLayout().add(0, 4, 1) {
+            app.perch.launcher.data.GadgetItem(it, app.perch.launcher.data.GadgetKind.SEARCH, app.perch.launcher.data.GadgetStyle())
+        }
+        val out = layout.withTheme(app.perch.launcher.data.ThemePreset.CLEAN)
+        assertEquals(app.perch.launcher.data.CleanSearch, (out.placed.single().item as app.perch.launcher.data.GadgetItem).style)
     }
 }

@@ -15,6 +15,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -169,10 +171,12 @@ private fun GadgetFrame(
         Backdrop.NONE -> Color.Transparent
         Backdrop.GLASS -> (if (tint != null) lerp(Color.White, tint, 0.45f) else Color.White).copy(alpha = (if (onDark) 0.24f else 0.55f) * style.opacity)
         Backdrop.SOLID -> solid.copy(alpha = style.opacity)
+        Backdrop.THEME -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = style.opacity)
     }
     val color = when (style.text) {
         TextTint.AUTO -> when {
             style.backdrop == Backdrop.SOLID && style.opacity > 0.5f -> if (solid.luminance() > 0.5f) Color(0xFF111418) else Color.White
+            style.backdrop == Backdrop.THEME -> MaterialTheme.colorScheme.onSurface
             else -> ink.color
         }
         TextTint.WHITE -> Color.White
@@ -389,63 +393,72 @@ private fun BatteryFace(w: Int, h: Int) {
     val battery by rememberBattery()
     val history by launcher.battery.history.collectAsStateWithLifecycle()
     val gadgets by rememberGadgets()
-    val text = LocalGadgetText.current
-    val accent = MaterialTheme.colorScheme.primary
     val now = rememberNow().time
     val level = battery.level
-    if (w <= 2) {
-        // Small: a ring for the phone and for each connected gadget, the way a batteries widget usually looks.
-        val rings = listOf(Triple(Icons.Rounded.Smartphone, level, battery.charging)) +
-            gadgets.take(3).map { Triple(gadgetIcon(it.type), it.level, false) }
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
-            rings.chunked(2).forEach { row ->
-                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    row.forEach { (icon, lv, chg) -> BatteryRing(icon, lv, chg, batteryColor(lv, chg, accent), Modifier.weight(1f).fillMaxHeight()) }
-                    if (row.size == 1 && rings.size > 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-        return
-    }
     val left = BatteryWatch.timeLeft(history, now, level)
-    val change = BatteryWatch.sinceSwitch(history, now, level, battery.charging)
-    val clock = LocalContext.current.let { if (android.text.format.DateFormat.is24HourFormat(it)) "H:mm" else "h:mm a" }
-    val until: String? = when {
-        battery.charging && battery.toFullMs > 0 -> "Full at " + SimpleDateFormat(clock, Locale.getDefault()).format(java.util.Date(now + battery.toFullMs))
-        !battery.charging && left != null -> "Until " + SimpleDateFormat(clock, Locale.getDefault()).format(java.util.Date(now + left))
+    // What sits under the phone's number: how long to full, or how long it lasts. Nothing once it's full.
+    val note = when {
+        battery.charging && level >= 100 -> null
+        battery.charging && battery.toFullMs > 0 -> "${span(battery.toFullMs)} to full"
+        !battery.charging && left != null -> "${span(left)} left"
         else -> null
     }
-    val status = when {
-        battery.charging && level >= 100 -> "Fully charged"
-        battery.charging && battery.toFullMs > 0 -> "${span(battery.toFullMs)} to full"
-        battery.charging -> "Charging" + (battery.plug?.let { " · $it" } ?: "")
-        left != null -> "${span(left)} left"
-        else -> "Working out the time left"
+    // One rounded bar per device, filled to its charge, the way Android's own batteries widget looks.
+    val rows = buildList {
+        add(BarRow(Icons.Rounded.Smartphone, level, battery.charging, note))
+        gadgets.take(3).forEach { add(BarRow(gadgetIcon(it.type), it.level, false, if (it.level < 0) it.name else null)) }
     }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    GText(if (level >= 0) "$level" else "–", 40.sp, weight = FontWeight.Light)
-                    GText("%", 18.sp, Modifier.padding(start = 2.dp, bottom = 6.dp), alpha = 0.7f)
-                    if (battery.charging) Icon(Icons.Rounded.Bolt, "Charging", Modifier.padding(start = 4.dp, bottom = 8.dp).size(18.dp), tint = Color(0xFF34C759))
-                }
-                GText(status, 13.sp, weight = FontWeight.Medium, alpha = 0.85f)
+    val scheme = MaterialTheme.colorScheme
+    val tones = listOf(
+        scheme.primaryContainer to scheme.onPrimaryContainer,
+        scheme.tertiaryContainer to scheme.onTertiaryContainer,
+        scheme.secondaryContainer to scheme.onSecondaryContainer,
+    )
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) launcher.gadgets.start()
+    }
+    val showAsk = !launcher.gadgets.allowed() && h >= 2 && rows.size == 1
+    Column(Modifier.fillMaxSize().padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        rows.forEachIndexed { i, row ->
+            val (fill, on) = when {
+                row.level in 0..15 && !row.charging -> scheme.errorContainer to scheme.onErrorContainer
+                else -> tones[i % tones.size]
             }
-            if (until != null) {
-                GText(until, 12.sp, Modifier.clip(RoundedCornerShape(10.dp)).background(text.color.copy(alpha = 0.1f)).padding(horizontal = 8.dp, vertical = 4.dp), alpha = 0.9f)
+            LevelBar(row, fill, on, Modifier.fillMaxWidth().weight(1f).heightIn(max = 72.dp))
+        }
+        if (showAsk) {
+            Text(
+                "Show earbuds and watch",
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { ask.launch(android.Manifest.permission.BLUETOOTH_CONNECT) }
+                    .background(scheme.surfaceVariant).padding(horizontal = 14.dp, vertical = 10.dp),
+                color = scheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            )
+        }
+    }
+}
+
+private class BarRow(val icon: ImageVector, val level: Int, val charging: Boolean, val note: String?)
+
+/** A rounded bar: the filled part in the tone's colour, the rest in a darker shade of it, the icon left and the number right. */
+@Composable
+private fun LevelBar(row: BarRow, fill: Color, on: Color, modifier: Modifier) {
+    val rest = lerp(fill, Color.Black, 0.55f)
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier.clip(shape).background(rest).drawBehind {
+            if (row.level > 0) drawRect(fill, size = size.copy(width = size.width * row.level.coerceAtMost(100) / 100f))
+        }.padding(horizontal = 16.dp),
+    ) {
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (row.charging) Icons.Rounded.Bolt else row.icon, if (row.charging) "Charging" else null, Modifier.size(22.dp), tint = on)
+            if (row.note != null) {
+                Text(row.note, Modifier.padding(start = 10.dp).weight(1f), color = on.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                Spacer(Modifier.weight(1f))
             }
+            // Plain, fairly heavy numbers, easy to read at a glance.
+            Text(if (row.level >= 0) "${row.level}%" else "–", color = on, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
-        if (h >= 3) BatteryGraph(history, now, text.color, accent, Modifier.fillMaxWidth().weight(1f).padding(vertical = 8.dp))
-        else LevelDots(level, batteryColor(level, battery.charging, text.color), text.color, Modifier.fillMaxWidth().padding(vertical = 6.dp))
-        // Facts: the change since it was last plugged in or unplugged, temperature and current.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val (d, t) = change ?: (0 to 0L)
-            GText(if (change == null || t < 60_000) "–" else "${if (d > 0) "+" else ""}$d% in ${span(t)}", 12.sp, alpha = 0.8f)
-            battery.temperature?.let { GText("${it.roundToInt()}°C", 12.sp, alpha = 0.8f) }
-            battery.currentMa?.let { GText("${if (battery.charging) "In" else "Out"} $it mA", 12.sp, alpha = 0.8f) }
-        }
-        if (h >= 3 || gadgets.isNotEmpty()) GadgetRow(gadgets, accent, Modifier.fillMaxWidth().padding(top = 6.dp))
     }
 }
 
@@ -471,86 +484,6 @@ private fun gadgetIcon(type: app.perch.launcher.system.GadgetType) = when (type)
 private fun span(ms: Long): String {
     val m = (ms / 60_000).toInt()
     return if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
-}
-
-@Composable
-private fun BatteryRing(icon: androidx.compose.ui.graphics.vector.ImageVector, level: Int, charging: Boolean, color: Color, modifier: Modifier) {
-    val text = LocalGadgetText.current
-    Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.weight(1f, fill = false).aspectRatio(1f), Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val stroke = size.minDimension * 0.1f
-                val inset = stroke / 2
-                val arc = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
-                drawArc(text.color.copy(alpha = 0.16f), 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
-                if (level >= 0) drawArc(color, -90f, 360f * level / 100f, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
-            }
-            Icon(if (charging) Icons.Rounded.Bolt else icon, null, Modifier.fillMaxSize(0.42f), tint = text.color)
-        }
-        GText(if (level >= 0) "$level%" else "–", 11.sp, alpha = 0.85f)
-    }
-}
-
-/** Forty dots filling up with the charge, in the widget's own colour until it runs low. */
-@Composable
-private fun LevelDots(level: Int, fill: Color, base: Color, modifier: Modifier) {
-    Canvas(modifier.height(22.dp)) {
-        val cols = 20
-        val rows = 2
-        val gap = size.width / cols
-        val r = minOf(gap, size.height / rows) * 0.36f
-        val lit = (level.coerceIn(0, 100) * cols * rows / 100f).roundToInt()
-        var n = 0
-        for (c in 0 until cols) for (row in 0 until rows) {
-            val on = n++ < lit
-            drawCircle(if (on) fill.copy(alpha = if (fill == base) 0.9f else 1f) else base.copy(alpha = 0.14f), r, Offset(gap * (c + 0.5f), size.height / rows * (row + 0.5f)))
-        }
-    }
-}
-
-/** The level over the last day: a line, with charging stretches in green. */
-@Composable
-private fun BatteryGraph(history: List<app.perch.launcher.system.BatterySample>, now: Long, line: Color, accent: Color, modifier: Modifier) {
-    Canvas(modifier) {
-        val start = now - BatteryWatch.DAY
-        fun x(t: Long) = ((t - start).toFloat() / BatteryWatch.DAY) * size.width
-        fun y(l: Int) = size.height * (1f - l / 100f)
-        for (k in 1..3) drawLine(line.copy(alpha = 0.08f), Offset(0f, size.height * k / 4f), Offset(size.width, size.height * k / 4f), 1f)
-        val pts = history.filter { it.at >= start }
-        if (pts.size < 2) return@Canvas
-        for (k in 1 until pts.size) {
-            val a = pts[k - 1]
-            val b = pts[k]
-            drawLine(if (a.charging) Color(0xFF34C759) else accent, Offset(x(a.at), y(a.level)), Offset(x(b.at), y(b.level)), 2.5.dp.toPx(), cap = StrokeCap.Round)
-        }
-    }
-}
-
-@Composable
-private fun GadgetRow(gadgets: List<app.perch.launcher.system.Gadget>, accent: Color, modifier: Modifier) {
-    val launcher = LocalLauncher.current
-    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) launcher.gadgets.start()
-    }
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!launcher.gadgets.allowed()) {
-            GText(
-                "Show earbuds and watch", 12.sp,
-                Modifier.clip(RoundedCornerShape(10.dp)).clickable { ask.launch(android.Manifest.permission.BLUETOOTH_CONNECT) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                weight = FontWeight.Medium,
-            )
-        } else if (gadgets.isEmpty()) {
-            GText("No earbuds or watch connected", 12.sp, alpha = 0.6f)
-        } else {
-            gadgets.take(3).forEach { g ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(gadgetIcon(g.type), null, Modifier.size(16.dp), tint = LocalGadgetText.current.color)
-                    GText(if (g.level >= 0) " ${g.level}%" else " ${g.name.take(10)}", 12.sp, alpha = 0.9f)
-                }
-            }
-        }
-    }
 }
 
 /**
@@ -707,10 +640,12 @@ private fun AppsFace(home: HomeScope, w: Int, onHold: (Rect) -> Unit) {
 
 @Composable
 private fun SearchFace() {
-    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         val text = LocalGadgetText.current
-        Icon(Icons.Rounded.Search, null, Modifier.size(22.dp), tint = text.color)
+        Icon(Icons.Rounded.Search, "Search apps", Modifier.size(24.dp), tint = text.color)
         Spacer(Modifier.width(10.dp))
-        GText("Search apps", 16.sp, alpha = 0.85f)
+        GText("Search", 16.sp, Modifier.weight(1f), alpha = 0.55f)
+        // The date sits at the far end, like a phone's own search bar.
+        GText(plainDate(rememberNow(), "MMM d"), 17.sp, weight = FontWeight.Medium)
     }
 }

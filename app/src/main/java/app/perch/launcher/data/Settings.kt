@@ -8,6 +8,8 @@ enum class IconColor(val label: String, val detail: String) {
     WALLPAPER("Follow the wallpaper", "Every icon takes its colour from your wallpaper"),
     THEME("Theme colour", "Every icon in your phone's theme colour"),
     CUSTOM("One colour you pick", "Every icon in a colour you choose"),
+    LIGHT("White circles", "White plates with plain grey symbols, clean and simple"),
+    DARK("Dark circles", "Dark plates with light symbols"),
 }
 
 /** Colours offered for icons, borders and symbols. */

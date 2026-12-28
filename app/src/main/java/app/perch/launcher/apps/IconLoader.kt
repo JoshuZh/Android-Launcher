@@ -59,6 +59,9 @@ data class IconStyle(
     val auto: Boolean = false,
     /** Goes up whenever the user's own icons change, so cached icons are redrawn. */
     val own: Int = 0,
+    /** Fixed plate and symbol colours, for white or dark circle icons. */
+    val plate: Int? = null,
+    val glyph: Int? = null,
 )
 
 /** Draws app icons in the chosen style and keeps the results in memory. */
@@ -176,6 +179,10 @@ class IconLoader(private val context: Context) {
 
     /** The plate and symbol colours for a coloured icon. */
     private fun colours(icon: Drawable, style: IconStyle): Pair<Int, Int> {
+        if (style.plate != null) {
+            val own = averageColor(icon)
+            return ColorUtils.blendARGB(style.plate, own, style.hint * 0.5f) to (style.symbol ?: style.glyph ?: Color.DKGRAY)
+        }
         val accent = style.tint ?: if (Build.VERSION.SDK_INT >= 31) themeColor("system_accent1_500") else 0xFF4A5BD0.toInt()
         val own = averageColor(icon)
         val plate = ColorUtils.blendARGB(

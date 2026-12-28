@@ -165,7 +165,18 @@ private fun MainSettings(
                 val themed = l.withTheme(v)
                 // Mono is built round the big clock, so it brings one if there isn't one already.
                 val hasClock = themed.placed.any { (it.item as? GadgetItem)?.kind == GadgetKind.BIG_CLOCK }
-                if (v == ThemePreset.MONO && !hasClock) themed.add(0, 4 * themed.span, 3 * themed.span) { GadgetItem(it, GadgetKind.BIG_CLOCK, v.widgets) } else themed
+                val hasSearch = themed.placed.any { (it.item as? GadgetItem)?.kind == GadgetKind.SEARCH }
+                when {
+                    v == ThemePreset.MONO && !hasClock -> themed.add(0, 4 * themed.span, 3 * themed.span) { GadgetItem(it, GadgetKind.BIG_CLOCK, v.widgets) }
+                    // Clean brings the search bar with the date, near the bottom of the first page.
+                    v == ThemePreset.CLEAN && !hasSearch -> {
+                        val w = themed.cols
+                        val row = (themed.rows - themed.span downTo 0).firstOrNull { y -> themed.fits(0, 0, y, w, themed.span) }
+                        if (row != null) themed.place(app.perch.launcher.data.Cell(0, 0, row), w, themed.span) { GadgetItem(it, GadgetKind.SEARCH, app.perch.launcher.data.CleanSearch) }
+                        else themed.add(0, w, themed.span) { GadgetItem(it, GadgetKind.SEARCH, app.perch.launcher.data.CleanSearch) }
+                    }
+                    else -> themed
+                }
             }
         }
         Toggle("Match wallpaper", "Tints glass widgets and the dock with your wallpaper’s colour, and picks text that reads well on it", settings.matchWallpaper) { v -> change { it.copy(matchWallpaper = v) } }
