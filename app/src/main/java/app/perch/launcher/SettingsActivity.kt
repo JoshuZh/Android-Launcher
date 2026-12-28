@@ -84,6 +84,42 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    private val importNova = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val apps = launcher.apps.value.orEmpty().filterNot { it.isWork }
+            val exact = apps.associateBy { it.key.pkg to it.key.cls }
+            val byPackage = apps.groupBy { it.key.pkg }
+            val resolve = { pkg: String, cls: String? -> (cls?.let { exact[pkg to it] } ?: byPackage[pkg]?.firstOrNull())?.key }
+            val rows = withContext(Dispatchers.IO) {
+                try {
+                    contentResolver.openInputStream(uri)?.use { app.perch.launcher.apps.NovaBackup.read(it, java.io.File(cacheDir, "nova")) }
+                } catch (e: Exception) {
+                    Log.w("Perch", "Nova import failed", e)
+                    null
+                }
+            }
+            if (rows.isNullOrEmpty()) {
+                launcher.system.say("That file isn’t a Nova backup Perch can read")
+                return@launch
+            }
+            val result = app.perch.launcher.apps.NovaBackup.toLayout(rows, launcher.layout.value, resolve)
+            if (result.apps == 0) {
+                launcher.system.say("None of the apps in that backup are on this phone")
+                return@launch
+            }
+            launcher.layout.update { result.layout }
+            val extra = buildList {
+                if (result.widgets > 0) add("add your ${result.widgets} widget${if (result.widgets == 1) "" else "s"} again")
+                if (result.missing > 0) add("${result.missing} app${if (result.missing == 1) " isn’t" else "s aren’t"} installed")
+            }
+            launcher.system.say(
+                "Brought across ${result.apps} apps and ${result.folders} folder${if (result.folders == 1) "" else "s"} on ${result.pages} page${if (result.pages == 1) "" else "s"}" +
+                    if (extra.isEmpty()) "" else ". " + extra.joinToString("; ").replaceFirstChar { it.uppercase() },
+            )
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -96,6 +132,7 @@ class SettingsActivity : ComponentActivity() {
                         askToBeHome = { askHome.launch(launcher.system.homeRoleRequest()) },
                         saveBackup = { save.launch("perch-backup.json") },
                         loadBackup = { load.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
+                        importNova = { importNova.launch(arrayOf("*/*")) },
                         importIcons = { importPack.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
                         removeIcons = {
                             launcher.icons.ownIcons.clearPack()

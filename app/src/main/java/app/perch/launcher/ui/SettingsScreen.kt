@@ -87,6 +87,7 @@ fun SettingsScreen(
     loadBackup: () -> Unit,
     importIcons: () -> Unit = {},
     removeIcons: () -> Unit = {},
+    importNova: () -> Unit = {},
 ) {
     val launcher = LocalLauncher.current
     val settings by launcher.settings.flow.collectAsStateWithLifecycle()
@@ -105,7 +106,7 @@ fun SettingsScreen(
         if (hiding) {
             HiddenApps(settings, Modifier.padding(padding))
         } else {
-            MainSettings(settings, askToBeHome, { hiding = true }, saveBackup, loadBackup, importIcons, removeIcons, Modifier.padding(padding))
+            MainSettings(settings, askToBeHome, { hiding = true }, saveBackup, loadBackup, importIcons, removeIcons, importNova, Modifier.padding(padding))
         }
     }
 }
@@ -119,6 +120,7 @@ private fun MainSettings(
     loadBackup: () -> Unit,
     importIcons: () -> Unit,
     removeIcons: () -> Unit,
+    importNova: () -> Unit,
     modifier: Modifier,
 ) {
     val launcher = LocalLauncher.current
@@ -264,6 +266,11 @@ private fun MainSettings(
         Heading("Backup")
         Entry("Save a backup", "Your layout and settings, as one file", onClick = saveBackup)
         Entry("Restore a backup", "Replaces your current layout and settings", onClick = loadBackup)
+        Entry(
+            "Import from Nova",
+            "Brings your Nova home screen, dock and folders across from a .novabackup file. Replaces your Perch home screen, so save a backup first if you want to keep it",
+            onClick = importNova,
+        )
         Spacer(Modifier.heightIn(min = 24.dp))
     }
 }
