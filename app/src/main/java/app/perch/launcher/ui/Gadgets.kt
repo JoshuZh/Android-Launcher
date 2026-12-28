@@ -264,6 +264,13 @@ private fun dateText(now: java.util.Date, skeleton: String): String {
     return SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(now)
 }
 
+/** A fixed pattern. A "best" pattern for one field can come back in a form older Java date code can't read. */
+@Composable
+private fun plainDate(now: java.util.Date, pattern: String): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return SimpleDateFormat(pattern, locale).format(now)
+}
+
 @Composable
 private fun DigitalClock(h: Int) {
     val now = rememberNow()
@@ -312,9 +319,9 @@ private fun AnalogClock() {
 private fun DateFace() {
     val now = rememberNow()
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        GText(dateText(now, "EEEE"), 15.sp, weight = FontWeight.SemiBold, alpha = 0.8f)
-        GText(dateText(now, "d"), 52.sp, weight = FontWeight.Light)
-        GText(dateText(now, "MMMM"), 14.sp, weight = FontWeight.Medium, alpha = 0.8f)
+        GText(plainDate(now, "EEEE"), 15.sp, weight = FontWeight.SemiBold, alpha = 0.8f)
+        GText(plainDate(now, "d"), 52.sp, weight = FontWeight.Light)
+        GText(plainDate(now, "MMMM"), 14.sp, weight = FontWeight.Medium, alpha = 0.8f)
     }
 }
 
@@ -330,7 +337,7 @@ private fun MonthFace() {
     val accent = MaterialTheme.colorScheme.primary
     val weekdays = (0 until 7).map { firstDay.plus(it.toLong()).getDisplayName(DayStyle.NARROW, locale) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
-        GText(dateText(now, "MMMMyyyy"), 14.sp, weight = FontWeight.SemiBold)
+        GText(plainDate(now, "MMMM yyyy"), 14.sp, weight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth()) { weekdays.forEach { GText(it, 11.sp, Modifier.weight(1f), alpha = 0.6f, align = TextAlign.Center) } }
         val cells = (0 until lead).map { 0 } + (1..days).toList()
         cells.chunked(7).forEach { week ->
