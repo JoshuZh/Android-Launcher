@@ -105,6 +105,9 @@ fun HomeScreen(state: HomeState, actions: HomeActions, ink: Ink, isDefaultHome: 
         if (settings.homeStyle == HomeStyle.GRID) GridHome(home, surface) else ListHome(home, visible, surface)
 
         Drawer(home, visible, locked, usage, height, Modifier.hiddenFromScreenReaders(!drawerOpen))
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val still = remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+        ChargingGlow(settings.chargingGlow, still)
 
         state.openFolder?.let { id -> layout.folder(id)?.let { FolderOverlay(home, it) } }
         state.resizing?.let { ResizeOverlay(home, it) }
@@ -135,6 +138,17 @@ fun HomeScreen(state: HomeState, actions: HomeActions, ink: Ink, isDefaultHome: 
         state.menu?.let { ItemMenuOverlay(home, it, actions::open) }
         state.drag?.let { DragLayer(home, it) }
         state.renaming?.let { RenameDialog(home, it) }
+        state.fillingFolder?.let { id ->
+            val folder = home.layout.folder(id)
+            val choices = visible.sortedBy { it.label.lowercase() }
+            ChooseApps(folder?.name ?: "your new folder", choices, folder?.apps.orEmpty().toSet(), onDismiss = { state.fillingFolder = null }) { picked ->
+                launcher.layout.update { l ->
+                    if (folder == null) l.addFolder(state.page, "Folder", picked)
+                    else l.setFolderApps(id, folder.apps.filter { it in picked } + picked.filterNot { it in folder.apps })
+                }
+                state.fillingFolder = null
+            }
+        }
         state.recategorising?.let { CategoryDialog(home, it) }
 
         if (!settings.onboarded) {

@@ -2,6 +2,20 @@ package app.perch.launcher.data
 
 import kotlinx.serialization.Serializable
 
+/** Where icon colours come from. */
+enum class IconColor(val label: String, val detail: String) {
+    ORIGINAL("Their own colours", "Each app's icon as its maker drew it"),
+    WALLPAPER("Follow the wallpaper", "Every icon takes its colour from your wallpaper"),
+    THEME("Theme colour", "Every icon in your phone's theme colour"),
+    CUSTOM("One colour you pick", "Every icon in a colour you choose"),
+}
+
+/** Colours offered for icons, borders and symbols. */
+val IconSwatches = listOf(
+    0xFF5B6BD0, 0xFF2F80ED, 0xFF14B8A6, 0xFF22A559, 0xFFE0A100, 0xFFF26B1D,
+    0xFFE5484D, 0xFFD6409F, 0xFF8E4EC6, 0xFF6B7280, 0xFF1F2937, 0xFFFFFFFF,
+)
+
 enum class HomeStyle(val label: String) { GRID("Icon grid"), LIST("Minimal list") }
 
 enum class ThemeMode(val label: String) { SYSTEM("Follow system"), LIGHT("Light"), DARK("Dark") }
@@ -54,9 +68,29 @@ data class Settings(
     val iconBlend: Float = 0.18f,
     val iconPack: String? = null,
     val themedIcons: Boolean = true,
+    /** Where icon colours come from. ORIGINAL turns colouring off; the others colour every icon the same way. */
+    val iconColor: IconColor = IconColor.WALLPAPER,
+    /** The colour for [IconColor.CUSTOM]. */
+    val iconPick: Long = 0xFF5B6BD0,
+    /** How much of each app's own colour shows through when icons are coloured. 0 makes them all the same. */
+    val iconOwnHint: Float = 0.2f,
+    /** A colour for the symbol on coloured icons, or null to work it out from the plate. */
+    val iconSymbol: Long? = null,
+    /** A ring around every icon, in dp. 0 is none. */
+    val iconBorder: Float = 0f,
+    /** The ring's colour, or null to match the symbol. */
+    val iconBorderColor: Long? = null,
+    /** Draws a clean letter icon for apps that have none, or whose icon is a busy picture. */
+    val autoIcons: Boolean = true,
+    /** Widgets and the dock look like frosted, curved glass with a bright edge. */
+    val liquidGlass: Boolean = true,
+    /** A short glow and a note at the top when the phone starts charging. */
+    val chargingGlow: Boolean = true,
     val homeLabels: Boolean = true,
     val dockBackground: Boolean = false,
     val pageDots: Boolean = false,
+    /** Swiping past the last home page carries on to the first, and back. */
+    val loopPages: Boolean = true,
     /** How far the dock sits above or below its normal place, in dp. Negative is lower. */
     val dockLift: Int = -10,
     val preset: ThemePreset = ThemePreset.TINTED,

@@ -1,5 +1,7 @@
 package app.perch.launcher.ui
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -176,11 +178,18 @@ private fun GadgetFrame(
         Face.SERIF -> FontFamily.Serif to null
         Face.MONO -> FontFamily.Monospace to null
     }
+    val liquid = style.backdrop == Backdrop.GLASS && LocalLiquidGlass.current
     Box(
-        modifier.padding(5.dp).clip(shape).background(background)
-            .then(if (style.backdrop == Backdrop.GLASS) Modifier.border(0.5.dp, Color.White.copy(alpha = if (onDark) 0.25f else 0.6f), shape) else Modifier)
+        modifier.padding(5.dp).clip(shape)
+            .then(
+                when {
+                    liquid -> Modifier.liquidGlass(shape, tint, onDark, style.opacity)
+                    style.backdrop == Backdrop.GLASS -> Modifier.background(background).border(0.5.dp, Color.White.copy(alpha = if (onDark) 0.25f else 0.6f), shape)
+                    else -> Modifier.background(background)
+                },
+            )
             .holdable(label, onClick = onClick, onHold = onHold)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         CompositionLocalProvider(LocalGadgetText provides GadgetText(color, family, weight, shadow)) { content() }
     }
@@ -365,24 +374,59 @@ private fun MonthFace() {
 
 @Composable
 private fun BatteryFace() {
+    // A plain battery with the percentage inside it, in the widget's own text colour until it runs low.
     val battery by rememberBattery()
     val text = LocalGadgetText.current
-    val accent = MaterialTheme.colorScheme.primary
     val level = battery.level
-    val ring = batteryColor(level, battery.charging, accent)
-    Box(Modifier.fillMaxSize(), Alignment.Center) {
-        Canvas(Modifier.fillMaxHeight(0.86f).aspectRatio(1f)) {
-            val stroke = size.minDimension * 0.09f
-            val inset = stroke / 2
-            val arc = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
-            drawArc(text.color.copy(alpha = 0.18f), 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
-            if (level >= 0) drawArc(ring, -90f, 360f * level / 100f, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (battery.charging) Icon(Icons.Rounded.Bolt, "Charging", Modifier.size(16.dp), tint = text.color)
-            GText(if (level >= 0) "$level%" else "–", 22.sp, weight = FontWeight.SemiBold)
+    val fill = batteryColor(level, battery.charging, text.color)
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth(0.72f).aspectRatio(2.1f), Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val nub = size.width * 0.06f
+                val body = androidx.compose.ui.geometry.Size(size.width - nub - 2.dp.toPx(), size.height)
+                val r = androidx.compose.ui.geometry.CornerRadius(size.height * 0.26f)
+                val line = 1.6.dp.toPx()
+                drawRoundRect(text.color.copy(alpha = 0.5f), Offset(line / 2, line / 2), androidx.compose.ui.geometry.Size(body.width - line, body.height - line), r, style = Stroke(line))
+                drawRoundRect(text.color.copy(alpha = 0.5f), Offset(body.width + 2.dp.toPx(), size.height * 0.32f), androidx.compose.ui.geometry.Size(nub, size.height * 0.36f), androidx.compose.ui.geometry.CornerRadius(nub / 2))
+                val pad = 3.5.dp.toPx()
+                val w = (body.width - pad * 2) * (level.coerceIn(0, 100) / 100f)
+                if (level >= 0) drawRoundRect(fill.copy(alpha = if (fill == text.color) 0.35f else 0.9f), Offset(pad, pad), androidx.compose.ui.geometry.Size(w, body.height - pad * 2), androidx.compose.ui.geometry.CornerRadius(size.height * 0.16f))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (battery.charging) Icon(Icons.Rounded.Bolt, "Charging", Modifier.size(16.dp), tint = text.color)
+                GText(if (level >= 0) "$level%" else "–", 17.sp, weight = FontWeight.SemiBold)
+            }
         }
     }
+}
+
+/**
+ * Liquid glass: a see-through pane that is brighter at the top, with a rim that catches the light on its top-left
+ * edge and fades round the sides, the way a curved piece of glass looks. Android draws the wallpaper behind the
+ * launcher, so the pane can't blur it; the sheen and rim give the glass feel without that.
+ */
+internal fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape, tint: Color?, onDark: Boolean, opacity: Float = 1f): Modifier {
+    val base = if (tint != null) lerp(Color.White, tint, 0.3f) else Color.White
+    val top = base.copy(alpha = (if (onDark) 0.26f else 0.5f) * opacity)
+    val bottom = base.copy(alpha = (if (onDark) 0.1f else 0.3f) * opacity)
+    val rim = Brush.linearGradient(
+        0f to Color.White.copy(alpha = if (onDark) 0.75f else 0.95f),
+        0.35f to Color.White.copy(alpha = 0.12f),
+        0.7f to Color.White.copy(alpha = 0.06f),
+        1f to Color.White.copy(alpha = if (onDark) 0.4f else 0.6f),
+    )
+    return background(Brush.verticalGradient(listOf(top, bottom)), shape)
+        .drawWithContent {
+            drawContent()
+            // A soft light pooled near the top-left corner.
+            drawRect(
+                Brush.radialGradient(
+                    listOf(Color.White.copy(alpha = if (onDark) 0.16f else 0.22f), Color.Transparent),
+                    center = Offset(size.width * 0.2f, 0f), radius = size.maxDimension * 0.7f,
+                ),
+            )
+        }
+        .border(1.dp, rim, shape)
 }
 
 /** Green while charging, red at 15% or below, yellow at 30% or below, otherwise the accent. */

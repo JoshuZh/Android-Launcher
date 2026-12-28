@@ -21,7 +21,7 @@ enum class GadgetKind(val label: String, val detail: String, val w: Int, val h: 
 }
 
 /** What a stack starts with when it is added. */
-val StarterStack = listOf(GadgetKind.DATE, GadgetKind.APPS, GadgetKind.MUSIC, GadgetKind.BATTERY, GadgetKind.NOTE)
+val StarterStack = listOf(GadgetKind.DATE, GadgetKind.APPS, GadgetKind.MUSIC, GadgetKind.NOTE)
 
 @Serializable
 enum class Backdrop(val label: String) { NONE("None"), GLASS("Glass"), SOLID("Colour") }

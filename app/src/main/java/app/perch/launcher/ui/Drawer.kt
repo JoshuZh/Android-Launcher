@@ -1,5 +1,16 @@
 package app.perch.launcher.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -195,8 +206,8 @@ fun Drawer(home: HomeScope, apps: List<AppEntry>, locked: List<AppEntry>, usage:
 private fun SearchField(state: HomeState, focus: FocusRequester, onGo: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
-            .background(scheme.onSurface.copy(alpha = 0.08f), RoundedCornerShape(26.dp)).height(52.dp).padding(start = 16.dp, end = 4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .background(scheme.onSurface.copy(alpha = 0.08f), RoundedCornerShape(24.dp)).height(46.dp).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Outlined.Search, null, tint = scheme.onSurfaceVariant)
@@ -303,10 +314,21 @@ private fun AppPages(home: HomeScope, apps: List<AppEntry>, locked: List<AppEntr
 
     var editing by remember { mutableStateOf<DrawerTab?>(null) }
     var naming by remember { mutableStateOf<Int?>(null) } // -1 is a new tab
+    // Holding a tab arranges them: + appears for a new one, and each removable tab gets a ×.
+    var arranging by remember { mutableStateOf(false) }
+    BackHandler(arranging) { arranging = false }
+    val launcher = home.state.launcher
     var choosing by remember { mutableStateOf<Int?>(null) }
 
     Column(modifier) {
-        TabPills(tabs, pager.currentPage, onPick = { i -> scope.launch { pager.animateScrollToPage(i) } }, onHold = { editing = it }, onAdd = { naming = -1 })
+        TabPills(
+            tabs, pager.currentPage, arranging,
+            onPick = { i -> if (arranging) editing = tabs[i] else scope.launch { pager.animateScrollToPage(i) } },
+            onHold = { arranging = true },
+            onAdd = { naming = -1 },
+            onRemove = { tab -> launcher.settings.update(removeTab(tab)) },
+            onDone = { arranging = false },
+        )
         HorizontalPager(pager, Modifier.weight(1f), key = { i -> tabs.getOrNull(i)?.let { if (it is DrawerTab.Custom) "custom ${it.index}" else it.label } ?: i }) { page ->
             when (val tab = tabs.getOrNull(page)) {
                 null -> Unit
@@ -316,7 +338,6 @@ private fun AppPages(home: HomeScope, apps: List<AppEntry>, locked: List<AppEntr
         }
     }
 
-    val launcher = home.state.launcher
     editing?.let { tab -> TabMenu(tab, onDismiss = { editing = null }, onRename = { naming = it }, onChoose = { choosing = it }) { change -> launcher.settings.update(change) } }
     naming?.let { i ->
         val current = settings.customTabs.getOrNull(i)?.name.orEmpty()
@@ -340,29 +361,72 @@ private fun AppPages(home: HomeScope, apps: List<AppEntry>, locked: List<AppEntr
 /** Tabs as pills that scroll sideways. Hold one to change it, or tap + to make your own. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun TabPills(tabs: List<DrawerTab>, current: Int, onPick: (Int) -> Unit, onHold: (DrawerTab) -> Unit, onAdd: () -> Unit) {
+private fun TabPills(
+    tabs: List<DrawerTab>,
+    current: Int,
+    arranging: Boolean,
+    onPick: (Int) -> Unit,
+    onHold: () -> Unit,
+    onAdd: () -> Unit,
+    onRemove: (DrawerTab) -> Unit,
+    onDone: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
+    val wobble = rememberInfiniteTransition(label = "tabs").animateFloat(-1.2f, 1.2f, infiniteRepeatable(tween(260), RepeatMode.Reverse), label = "wobble")
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         tabs.forEachIndexed { i, tab ->
             val selected = i == current
             val fill by animateColorAsState(if (selected) scheme.onSurface.copy(alpha = 0.14f) else Color.Transparent, label = "tab")
-            Text(
-                tab.label,
-                Modifier.clip(RoundedCornerShape(18.dp)).background(fill)
-                    .combinedClickable(onClickLabel = "Show ${tab.label}", onLongClickLabel = "Change ${tab.label}", onClick = { onPick(i) }, onLongClick = { onHold(tab) })
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-            )
+            val removable = tab !is DrawerTab.All
+            Row(
+                Modifier.graphicsLayer { if (arranging && removable) rotationZ = wobble.value * if (i % 2 == 0) 1 else -1 }
+                    .clip(RoundedCornerShape(18.dp)).background(if (arranging) scheme.onSurface.copy(alpha = 0.1f) else fill)
+                    .combinedClickable(
+                        onClickLabel = if (arranging) "Change ${tab.label}" else "Show ${tab.label}",
+                        onLongClickLabel = "Arrange tabs",
+                        onClick = { onPick(i) }, onLongClick = onHold,
+                    )
+                    .padding(start = 14.dp, end = if (arranging && removable) 6.dp else 14.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(tab.label, color = if (selected) scheme.onSurface else scheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                if (arranging && removable) {
+                    Box(
+                        Modifier.padding(start = 6.dp).size(20.dp).clip(CircleShape).background(scheme.onSurface.copy(alpha = 0.18f))
+                            .clickable(onClickLabel = if (tab is DrawerTab.Custom) "Delete ${tab.label}" else "Hide ${tab.label}") { onRemove(tab) },
+                        Alignment.Center,
+                    ) { Icon(Icons.Outlined.Close, null, Modifier.size(14.dp), tint = scheme.onSurface) }
+                }
+            }
         }
-        Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClickLabel = "Add a tab", onClick = onAdd), Alignment.Center) {
-            Icon(Icons.Outlined.Add, "Add a tab", tint = scheme.onSurfaceVariant)
+        // + only shows while arranging, so it never takes space the rest of the time.
+        AnimatedVisibility(arranging, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(scheme.onSurface.copy(alpha = 0.1f)).clickable(onClickLabel = "Add a tab", onClick = onAdd), Alignment.Center) {
+                    Icon(Icons.Outlined.Add, "Add a tab", tint = scheme.onSurface)
+                }
+                Text(
+                    "Done",
+                    Modifier.clip(RoundedCornerShape(18.dp)).background(scheme.primary).clickable(onClick = onDone).padding(horizontal = 14.dp, vertical = 8.dp),
+                    color = scheme.onPrimary, style = MaterialTheme.typography.labelLarge,
+                )
+            }
         }
+    }
+}
+
+/** Deleting a custom tab, or hiding Work, Private or the category tabs. */
+private fun removeTab(tab: DrawerTab): (Settings) -> Settings = { s ->
+    when (tab) {
+        is DrawerTab.Custom -> s.copy(customTabs = s.customTabs.filterIndexed { j, _ -> j != tab.index })
+        is DrawerTab.Work -> s.copy(workTab = false)
+        is DrawerTab.Private -> s.copy(privateTab = false)
+        is DrawerTab.Group -> s.copy(drawerCategories = false)
+        is DrawerTab.All -> s
     }
 }
 
@@ -389,7 +453,7 @@ private fun TabMenu(tab: DrawerTab, onDismiss: () -> Unit, onRename: (Int) -> Un
         title = { Text(tab.label) },
         text = {
             Column {
-                if (rows.isEmpty()) Text("All always comes first. Hold any other tab to change it, or tap + to add one.")
+                if (rows.isEmpty()) Text("All always comes first. Hold any tab to arrange them, then tap + to add one.")
                 rows.forEach { (label, act) ->
                     Text(
                         label,
@@ -416,7 +480,7 @@ private fun TabNameDialog(title: String, initial: String, onDismiss: () -> Unit,
 }
 
 @Composable
-private fun ChooseApps(title: String, apps: List<AppEntry>, chosen: Set<AppKey>, onDismiss: () -> Unit, onSave: (List<AppKey>) -> Unit) {
+internal fun ChooseApps(title: String, apps: List<AppEntry>, chosen: Set<AppKey>, onDismiss: () -> Unit, onSave: (List<AppKey>) -> Unit) {
     var picked by remember { mutableStateOf(chosen) }
     AlertDialog(
         onDismissRequest = onDismiss,

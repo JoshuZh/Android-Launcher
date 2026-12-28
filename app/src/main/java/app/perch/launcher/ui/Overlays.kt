@@ -1,5 +1,7 @@
 package app.perch.launcher.ui
 
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.LaunchedEffect
@@ -309,6 +311,10 @@ fun FolderOverlay(home: HomeScope, folder: FolderItem) {
                         }
                     },
                 )
+                TextButton({ state.fillingFolder = folder.id }, Modifier.align(Alignment.CenterHorizontally)) {
+                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                    Text("Add or remove apps", Modifier.padding(start = 6.dp))
+                }
                 LazyVerticalGrid(GridCells.Fixed(3), Modifier.heightIn(max = 380.dp)) {
                     items(folder.apps, key = { it.raw }) { key ->
                         val app = home.apps[key]
@@ -455,6 +461,10 @@ fun HomeMenuSheet(home: HomeScope, toSettings: () -> Unit) {
                 state.launcher.system.pickWallpaper()
             }
             if (home.settings.homeStyle == HomeStyle.GRID) SheetButton(Icons.Outlined.Widgets, "Widgets") { state.sheet = Sheet.WIDGETS }
+            if (home.settings.homeStyle == HomeStyle.GRID) SheetButton(Icons.Outlined.CreateNewFolder, "New folder") {
+                state.sheet = null
+                state.fillingFolder = NEW_FOLDER
+            }
             SheetButton(Icons.Outlined.Settings, "Settings") {
                 state.sheet = null
                 toSettings()

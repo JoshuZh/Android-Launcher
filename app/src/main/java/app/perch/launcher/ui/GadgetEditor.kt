@@ -90,6 +90,28 @@ fun GadgetEditor(home: HomeScope, id: Long) {
                 }
             }
 
+            // Size, in home screen spots. On the fine grid each step is half a spot.
+            val unit = home.layout.span
+            fun sizeTo(w: Int, h: Int) = store.update { l ->
+                val p = l.find(id) ?: return@update l
+                val cw = w.coerceIn(unit, l.cols)
+                val ch = h.coerceIn(unit, l.rows)
+                // Keep its corner where it is if it fits, otherwise slide it back so it stays on the page.
+                val x = p.x.coerceAtMost(l.cols - cw)
+                val y = p.y.coerceAtMost(l.rows - ch)
+                l.resize(id, x, y, cw, ch).takeIf { it != l } ?: l.resize(id, p.x, p.y, cw, ch)
+            }
+            Label("Size")
+            Chips(
+                listOf("Small" to (2 to 2), "Wide" to (4 to 2), "Large" to (4 to 4), "Strip" to (4 to 1)),
+                { (_, wh) -> placed.w == wh.first * unit && placed.h == wh.second * unit },
+                { it.first },
+            ) { (_, wh) -> sizeTo(wh.first * unit, wh.second * unit) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                SizeStep("Width", placed.w, unit) { sizeTo(it, placed.h) }
+                SizeStep("Height", placed.h, unit) { sizeTo(placed.w, it) }
+            }
+
             if (item is StackItem) {
                 Label("In this stack")
                 Chips(GadgetKind.entries.filter { it != GadgetKind.MONTH || placed.h >= 3 }, { it in kinds }, { it.label }) { kind ->
@@ -154,6 +176,16 @@ fun GadgetEditor(home: HomeScope, id: Long) {
                 TextButton({ state.editing = null }) { Text("Done") }
             }
         }
+    }
+}
+
+@Composable
+private fun SizeStep(title: String, value: Int, unit: Int, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        TextButton({ onChange(value - 1) }) { Text("−", style = MaterialTheme.typography.titleLarge) }
+        Text(if (unit == 2 && value % 2 == 1) "${value / 2}½" else "${value / unit}", style = MaterialTheme.typography.titleMedium)
+        TextButton({ onChange(value + 1) }) { Text("+", style = MaterialTheme.typography.titleLarge) }
     }
 }
 

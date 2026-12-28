@@ -81,6 +81,8 @@ class HomeState(val launcher: Launcher, private val scope: CoroutineScope) {
     /** The Perch widget or stack being styled. */
     var editing by mutableStateOf<Long?>(null)
     var renaming by mutableStateOf<AppKey?>(null)
+    /** Picking apps for a folder: a folder's id, or [NEW_FOLDER] to make one. */
+    var fillingFolder by mutableStateOf<Long?>(null)
     var recategorising by mutableStateOf<AppKey?>(null)
     var browsingList by mutableStateOf(false)
 
@@ -328,3 +330,5 @@ class HomeState(val launcher: Launcher, private val scope: CoroutineScope) {
         const val FLING = 900f
     }
 }
+
+const val NEW_FOLDER = -1L

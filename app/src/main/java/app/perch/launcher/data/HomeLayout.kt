@@ -277,6 +277,16 @@ data class HomeLayout(
         else -> null
     }
 
+    /** A new folder holding [apps], in the first free spot from [fromPage] on. */
+    fun addFolder(fromPage: Int, name: String, apps: List<AppKey>): HomeLayout = when (apps.size) {
+        0 -> this
+        1 -> add(fromPage, span, span) { AppItem(it, apps.single()) }
+        else -> add(fromPage, span, span) { FolderItem(it, name, apps) }
+    }
+
+    /** Sets which apps a folder holds, in order. */
+    fun setFolderApps(id: Long, apps: List<AppKey>): HomeLayout = folder(id)?.let { withFolderApps(it, apps) } ?: this
+
     private fun withFolderApps(folder: FolderItem, apps: List<AppKey>) = when (apps.size) {
         0 -> remove(folder.id)
         1 -> mapItem(folder.id) { AppItem(folder.id, apps.single()) }

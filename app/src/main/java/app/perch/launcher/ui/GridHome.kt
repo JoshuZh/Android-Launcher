@@ -112,16 +112,26 @@ fun GridHome(home: HomeScope, modifier: Modifier = Modifier) {
     val dragging = state.drag != null
     // A spare page appears during a drag, so there is always somewhere new to drop things.
     val pageCount by rememberUpdatedState(home.layout.pages + if (dragging) 1 else 0)
-    val pager = rememberPagerState { pageCount }
+    // With looping on, the pager runs over a long strip of repeated pages, so swiping past the last page
+    // carries straight on to the first. [loops] turns a place on that strip into a real page.
+    val loop = home.settings.loopPages && home.layout.pages > 1
+    val loops = remember { PageLoop() }
+    val pager = rememberPagerState { if (loop) PageLoop.STRIP else pageCount }
+    loops.update(loop, pageCount, pager.currentPage)
+    LaunchedEffect(loop) {
+        val real = state.page.coerceIn(0, pageCount - 1)
+        pager.scrollToPage(if (loop) PageLoop.MIDDLE + real else real)
+    }
 
-    LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { state.page = it } }
+    LaunchedEffect(pager) { snapshotFlow { loops.real(pager.currentPage) }.collect { state.page = it } }
     LaunchedEffect(state.pageToShow) {
         state.pageToShow?.let {
-            pager.animateScrollToPage(it.coerceAtMost(pageCount - 1))
+            val real = it.coerceAtMost(pageCount - 1)
+            pager.animateScrollToPage(if (loops.on) loops.near(pager.currentPage, real) else real)
             state.pageToShow = null
         }
     }
-    ScrollWallpaper(home.layout.pages) { pager.currentPage + pager.currentPageOffsetFraction }
+    ScrollWallpaper(home.layout.pages) { loops.real(pager.currentPage) + pager.currentPageOffsetFraction }
     DragTicks(state)
 
     // Holding an item against the edge of the screen turns the page.
@@ -140,7 +150,7 @@ fun GridHome(home: HomeScope, modifier: Modifier = Modifier) {
         while (edge != 0) {
             delay(550)
             val next = pager.currentPage + edge
-            if (next in 0 until pageCount) pager.animateScrollToPage(next)
+            if (loops.on || next in 0 until pageCount) pager.animateScrollToPage(next)
         }
     }
 
@@ -152,19 +162,20 @@ fun GridHome(home: HomeScope, modifier: Modifier = Modifier) {
             Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).onGloballyPositioned { state.gridBounds = it.boundsInRoot() },
             userScrollEnabled = !dragging && state.resizing == null,
             beyondViewportPageCount = 1,
-        ) { page ->
+        ) { slot ->
+            val page = loops.real(slot)
             // Neighbouring pages sit back a little and fade as they slide, which gives paging some depth.
             CellGrid(
                 home, page, home.layout.cols, home.layout.rows,
                 Modifier.fillMaxSize().graphicsLayer {
-                    val away = abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceAtMost(1f)
+                    val away = abs((pager.currentPage - slot) + pager.currentPageOffsetFraction).coerceAtMost(1f)
                     alpha = 1f - 0.35f * away
                     scaleX = 1f - 0.05f * away
                     scaleY = scaleX
                 },
             )
         }
-        if (home.settings.pageDots) PageDots(pageCount, pager.currentPage, home.ink, Modifier.align(Alignment.CenterHorizontally))
+        if (home.settings.pageDots) PageDots(pageCount, loops.real(pager.currentPage), home.ink, Modifier.align(Alignment.CenterHorizontally))
         Box(
             Modifier.fillMaxWidth().padding(top = 4.dp, bottom = (navBottom + home.settings.dockLift.dp).coerceAtLeast(0.dp)).padding(horizontal = 4.dp)
                 .then(if (home.settings.dockBackground) Modifier.glass(home.ink, tint) else Modifier),
@@ -181,9 +192,11 @@ fun GridHome(home: HomeScope, modifier: Modifier = Modifier) {
  * A soft frosted panel. Android draws the wallpaper behind the launcher's window, so it can't be blurred
  * from here: a light tint and a fine edge give the same feel without the cost.
  */
+@Composable
 private fun Modifier.glass(ink: Ink, tint: Color?): Modifier {
     val shape = RoundedCornerShape(30.dp)
     val onDark = ink.shadow != null
+    if (LocalLiquidGlass.current) return clip(shape).liquidGlass(shape, tint, onDark)
     val base = if (tint != null) androidx.compose.ui.graphics.lerp(Color.White, tint, 0.45f) else Color.White
     return clip(shape)
         .background(base.copy(alpha = if (onDark) 0.18f else 0.42f), shape)
@@ -435,5 +448,39 @@ private fun ScrollWallpaper(pages: Int, position: () -> Float) {
         snapshotFlow(position).collect { at ->
             view.windowToken?.let { wallpaper.setWallpaperOffsets(it, if (pages == 1) 0.5f else (at / last).coerceIn(0f, 1f), 0.5f) }
         }
+    }
+}
+
+/**
+ * Maps places on the looping pager's long strip to real pages. When the number of pages changes (a spare page
+ * appears while dragging), the strip is re-anchored so the page on screen stays the same.
+ */
+internal class PageLoop {
+    var on = false
+        private set
+    private var count = 1
+    private var origin = MIDDLE
+
+    fun update(loop: Boolean, pages: Int, current: Int) {
+        if (loop && on && pages != count) origin = current - Math.floorMod(current - origin, count)
+        if (loop && !on) origin = MIDDLE
+        on = loop
+        count = pages.coerceAtLeast(1)
+    }
+
+    fun real(slot: Int) = if (on) Math.floorMod(slot - origin, count) else slot
+
+    /** The place nearest [from] that shows [page], so a jump takes the short way round. */
+    fun near(from: Int, page: Int): Int {
+        if (!on) return page
+        var d = page - real(from)
+        if (d > count / 2) d -= count
+        if (d < -count / 2) d += count
+        return from + d
+    }
+
+    companion object {
+        const val STRIP = 10_000
+        const val MIDDLE = STRIP / 2
     }
 }

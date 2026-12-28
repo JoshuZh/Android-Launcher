@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import app.perch.launcher.apps.IconStyle
+import app.perch.launcher.data.IconColor
 import app.perch.launcher.data.Settings
 import app.perch.launcher.data.ThemeMode
 
@@ -50,6 +51,9 @@ val LocalWallTint = compositionLocalOf<Color?> { null }
 /** How much plain icons take on the wallpaper colour, so they sit with it rather than against it. */
 val LocalIconBlend = compositionLocalOf { 0f }
 
+/** Glass widgets and the dock are drawn as liquid glass: a curved, bright rim and a soft sheen. */
+val LocalLiquidGlass = compositionLocalOf { true }
+
 @Composable
 fun isDark(mode: ThemeMode) = when (mode) {
     ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -69,11 +73,21 @@ fun PerchTheme(settings: Settings, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme) {
         androidx.compose.runtime.CompositionLocalProvider(
             LocalIconStyle provides IconStyle(
-                settings.iconShape, settings.iconPack, settings.themedIcons, dark,
-                tint = LocalWallTint.current?.toArgb(),
+                settings.iconShape, settings.iconPack, settings.iconColor != IconColor.ORIGINAL, dark,
+                tint = when (settings.iconColor) {
+                    IconColor.WALLPAPER -> LocalWallTint.current?.toArgb()
+                    IconColor.CUSTOM -> settings.iconPick.toInt()
+                    else -> null // the phone's own theme colour
+                },
                 simple = settings.simpleIcons,
+                hint = settings.iconOwnHint,
+                symbol = settings.iconSymbol?.toInt(),
+                border = settings.iconBorder / 60f,
+                borderColor = settings.iconBorderColor?.toInt(),
+                auto = settings.autoIcons,
             ),
-            LocalIconBlend provides if (settings.themedIcons || !settings.matchWallpaper) 0f else settings.iconBlend,
+            LocalLiquidGlass provides settings.liquidGlass,
+            LocalIconBlend provides if (settings.iconColor != IconColor.ORIGINAL || !settings.matchWallpaper) 0f else settings.iconBlend,
             content = content,
         )
     }

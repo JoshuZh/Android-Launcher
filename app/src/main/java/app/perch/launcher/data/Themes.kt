@@ -30,6 +30,7 @@ enum class ThemePreset(
         homeLabels = labels,
         dockBackground = dock,
         themedIcons = themedIcons,
+        iconColor = if (themedIcons) IconColor.WALLPAPER else IconColor.ORIGINAL,
     )
 }
 

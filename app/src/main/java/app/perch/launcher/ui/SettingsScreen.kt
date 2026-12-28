@@ -1,5 +1,17 @@
 package app.perch.launcher.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import app.perch.launcher.data.IconSwatches
+import app.perch.launcher.data.IconColor
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -125,6 +137,7 @@ private fun MainSettings(
             Toggle("App names", null, settings.homeLabels) { v -> change { it.copy(homeLabels = v) } }
             Toggle("Dock background", "Off lets the dock blend into the wallpaper", settings.dockBackground) { v -> change { it.copy(dockBackground = v) } }
             Toggle("Page dots", "Shows which home screen page you are on", settings.pageDots) { v -> change { it.copy(pageDots = v) } }
+            Toggle("Loop pages", "Swiping past the last page takes you back to the first", settings.loopPages) { v -> change { it.copy(loopPages = v) } }
             Range("Dock position", settings.dockLift.toFloat(), -24f..40f, { if (it.roundToInt() == 0) "Normal" else if (it < 0) "Lower" else "Higher" }) { v -> change { it.copy(dockLift = v.roundToInt()) } }
         }
 
@@ -135,17 +148,34 @@ private fun MainSettings(
         }
         Toggle("Match wallpaper", "Tints glass widgets and the dock with your wallpaper’s colour, and picks text that reads well on it", settings.matchWallpaper) { v -> change { it.copy(matchWallpaper = v) } }
         Choice("Light or dark", settings.theme, ThemeMode.entries, { it.label }) { v -> change { it.copy(theme = v) } }
-        Range("Icon size", settings.iconScale, 0.75f..1.35f, { "${(it * 100).roundToInt()}%" }) { v -> change { it.copy(iconScale = v) } }
+        Toggle("Liquid glass", "Widgets and the dock look like curved glass with a bright edge", settings.liquidGlass) { v -> change { it.copy(liquidGlass = v) } }
+        Toggle("Charging glow", "A soft light and a note at the top when you plug in", settings.chargingGlow) { v -> change { it.copy(chargingGlow = v) } }
+
+        Heading("Icons")
+        IconSample()
+        Choice("Icon colour", settings.iconColor, IconColor.entries, { it.label }, note = settings.iconColor.detail) { v -> change { it.copy(iconColor = v, themedIcons = v != IconColor.ORIGINAL) } }
+        if (settings.iconColor == IconColor.CUSTOM) {
+            Swatches("Colour", settings.iconPick, allowAuto = false) { v -> change { it.copy(iconPick = v ?: it.iconPick) } }
+        }
+        if (settings.iconColor != IconColor.ORIGINAL) {
+            Range("Each app's own colour", settings.iconOwnHint, 0f..0.5f, { if (it < 0.02f) "None, all the same" else "${(it * 200).roundToInt()}%" }) { v -> change { it.copy(iconOwnHint = v) } }
+            Swatches("Symbol colour", settings.iconSymbol, allowAuto = true) { v -> change { it.copy(iconSymbol = v) } }
+        }
         Choice("Icon shape", settings.iconShape, IconShape.entries, { it.label }) { v -> change { it.copy(iconShape = v) } }
+        Range("Icon size", settings.iconScale, 0.75f..1.35f, { "${(it * 100).roundToInt()}%" }) { v -> change { it.copy(iconScale = v) } }
+        Range("Border", settings.iconBorder, 0f..4f, { if (it < 0.25f) "None" else "${"%.1f".format(it)} dp" }) { v -> change { it.copy(iconBorder = if (v < 0.25f) 0f else v) } }
+        if (settings.iconBorder > 0f) {
+            Swatches("Border colour", settings.iconBorderColor, allowAuto = true) { v -> change { it.copy(iconBorderColor = v) } }
+        }
         val packs = remember { IconPack.installed(context) }
         Choice(
             "Icon pack", packs.firstOrNull { it.pkg == settings.iconPack }, listOf<IconPack.Installed?>(null) + packs,
             { it?.label ?: "None" },
             note = if (packs.isEmpty()) "Install any icon pack made for Nova or ADW and it will show up here" else null,
         ) { v -> change { it.copy(iconPack = v?.pkg) } }
-        Toggle("Tinted icons", "Every icon takes on the wallpaper’s colours, keeping a hint of its own", settings.themedIcons) { v -> change { it.copy(themedIcons = v) } }
         Toggle("Simple icons", "Flattens busy icon backgrounds to one colour", settings.simpleIcons) { v -> change { it.copy(simpleIcons = v) } }
-        if (!settings.themedIcons && settings.matchWallpaper) {
+        Toggle("Make icons where needed", "Draws a clean letter icon for apps with no icon, or with a busy picture for one", settings.autoIcons) { v -> change { it.copy(autoIcons = v) } }
+        if (settings.iconColor == IconColor.ORIGINAL && settings.matchWallpaper) {
             Range("Blend icons with wallpaper", settings.iconBlend, 0f..0.5f, { "${(it * 200).roundToInt()}%" }) { v -> change { it.copy(iconBlend = v) } }
         }
 
@@ -184,6 +214,48 @@ private fun MainSettings(
         Entry("Save a backup", "Your layout and settings, as one file", onClick = saveBackup)
         Entry("Restore a backup", "Replaces your current layout and settings", onClick = loadBackup)
         Spacer(Modifier.heightIn(min = 24.dp))
+    }
+}
+
+/** A few of the user's own apps, drawn with the current icon settings, so every change shows straight away. */
+@Composable
+private fun IconSample() {
+    val launcher = LocalLauncher.current
+    val apps by launcher.apps.collectAsStateWithLifecycle()
+    val sample = remember(apps) { apps.orEmpty().filterNot { it.isWork }.sortedBy { it.label.lowercase() }.take(5) }
+    if (sample.isEmpty()) return
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(24.dp)).padding(vertical = 16.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        sample.forEach { IconImage(rememberIcon(it), 48.dp) }
+    }
+}
+
+@Composable
+private fun Swatches(title: String, value: Long?, allowAuto: Boolean, onPick: (Long?) -> Unit) {
+    Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (allowAuto) {
+                val on = value == null
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(if (on) 3.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.4f), CircleShape)
+                        .clickable(onClickLabel = "Match automatically") { onPick(null) },
+                    Alignment.Center,
+                ) { Text("A", style = MaterialTheme.typography.labelLarge) }
+            }
+            IconSwatches.forEach { c ->
+                val on = value == c
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).background(Color(c))
+                        .border(if (on) 3.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.4f), CircleShape)
+                        .clickable(onClickLabel = "Use this colour") { onPick(c) },
+                )
+            }
+        }
     }
 }
 

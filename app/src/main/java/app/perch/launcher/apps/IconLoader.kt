@@ -47,6 +47,16 @@ data class IconStyle(
     val tint: Int? = null,
     /** Flattens busy icon backgrounds to one colour, so the home screen looks calmer. */
     val simple: Boolean = false,
+    /** How much of each app's own colour shows through a coloured icon. 0 makes every icon the same. */
+    val hint: Float = 0.2f,
+    /** A fixed colour for the symbol on coloured icons, or null to work it out from the plate. */
+    val symbol: Int? = null,
+    /** A ring around the icon, as a share of the icon's width. 0 is none. */
+    val border: Float = 0f,
+    /** The ring's colour, or null to match the symbol. */
+    val borderColor: Int? = null,
+    /** Draws a clean letter icon for apps with no icon of their own, or a busy picture for one. */
+    val auto: Boolean = false,
 )
 
 /** Draws app icons in the chosen style and keeps the results in memory. */
@@ -66,7 +76,7 @@ class IconLoader(private val context: Context) {
         cached(app, style) ?: app.info?.let { info ->
             try {
                 val fromPack = style.pack?.let { pack(it) }?.icon("${app.key.pkg}/${app.key.cls}", density)
-                val bitmap = if (fromPack != null) plain(fromPack) else styled(info.getIcon(density), style)
+                val bitmap = if (fromPack != null) plain(fromPack) else styled(info.getIcon(density), style, app.label)
                 badge(bitmap, app.isWork, info.user)
             } catch (e: RuntimeException) { // broken resources in someone else's app
                 Log.w("Perch", "No icon for ${app.key.raw}", e)
@@ -77,7 +87,7 @@ class IconLoader(private val context: Context) {
 
     suspend fun load(shortcut: ShortcutInfo, style: IconStyle): ImageBitmap? = withContext(Dispatchers.Default) {
         try {
-            launcherApps.getShortcutIconDrawable(shortcut, density)?.let { styled(it, style.copy(themed = false)).asImageBitmap() }
+            launcherApps.getShortcutIconDrawable(shortcut, density)?.let { styled(it, style.copy(themed = false, auto = false), null).asImageBitmap() }
         } catch (e: RuntimeException) {
             Log.w("Perch", "No icon for shortcut", e)
             null
@@ -105,10 +115,14 @@ class IconLoader(private val context: Context) {
         icon.draw(Canvas(it))
     }
 
-    private fun styled(icon: Drawable, style: IconStyle): Bitmap {
+    private fun styled(icon: Drawable, style: IconStyle, label: String?): Bitmap {
         val content = createBitmap(size, size)
         val canvas = Canvas(content)
-        if (style.themed) {
+        val (plate, glyph) = colours(icon, style)
+        if (style.auto && label != null && (isPlaceholder(icon) || isBusy(icon))) {
+            // A clean letter in place of a missing icon or a busy picture that would look muddy at this size.
+            drawLetter(canvas, label, if (style.themed) plate else vivid(averageColor(icon)), if (style.themed) glyph else Color.WHITE)
+        } else if (style.themed) {
             drawTinted(canvas, icon, style)
         } else if (icon is AdaptiveIconDrawable) {
             val background = icon.background ?: ColorDrawable(Color.WHITE)
@@ -124,7 +138,98 @@ class IconLoader(private val context: Context) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = BitmapShader(content, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         }
-        return createBitmap(size, size).also { Canvas(it).drawPath(outline(style.shape, size.toFloat()), paint) }
+        val path = outline(style.shape, size.toFloat())
+        return createBitmap(size, size).also { out ->
+            val c = Canvas(out)
+            c.drawPath(path, paint)
+            if (style.border > 0f) {
+                // The ring sits just inside the outline, so it never changes the icon's size or shape.
+                val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = size * style.border * 2
+                    color = style.borderColor ?: if (style.themed) glyph else if (style.dark) 0xD9FFFFFF.toInt() else 0xCC1F2937.toInt()
+                }
+                c.withSave {
+                    clipPath(path)
+                    drawPath(path, ring)
+                }
+            }
+        }
+    }
+
+    /** The plate and symbol colours for a coloured icon. */
+    private fun colours(icon: Drawable, style: IconStyle): Pair<Int, Int> {
+        val accent = style.tint ?: if (Build.VERSION.SDK_INT >= 31) themeColor("system_accent1_500") else 0xFF4A5BD0.toInt()
+        val own = averageColor(icon)
+        val plate = ColorUtils.blendARGB(
+            if (style.dark) ColorUtils.blendARGB(accent, Color.BLACK, 0.72f) else ColorUtils.blendARGB(accent, Color.WHITE, 0.82f),
+            own, style.hint,
+        )
+        val glyph = style.symbol ?: ColorUtils.blendARGB(
+            if (style.dark) ColorUtils.blendARGB(accent, Color.WHITE, 0.72f) else ColorUtils.blendARGB(accent, Color.BLACK, 0.5f),
+            own, style.hint * 1.1f,
+        )
+        return plate to glyph
+    }
+
+    private fun drawLetter(canvas: Canvas, label: String, plate: Int, glyph: Int) {
+        canvas.drawColor(plate)
+        val letter = label.trim().firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "•"
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = glyph
+            textSize = size * 0.46f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val bounds = android.graphics.Rect()
+        paint.getTextBounds(letter, 0, letter.length, bounds)
+        canvas.drawText(letter, size / 2f, size / 2f - bounds.exactCenterY(), paint)
+    }
+
+    /** Android's stand-in icon, shown for apps that ship none. */
+    private fun isPlaceholder(icon: Drawable): Boolean {
+        val stand = try { context.packageManager.defaultActivityIcon } catch (e: RuntimeException) { return false }
+        fun small(d: Drawable) = createBitmap(16, 16).also { b ->
+            val keep = android.graphics.Rect(d.bounds)
+            d.setBounds(0, 0, 16, 16); d.draw(Canvas(b)); d.bounds = keep
+        }
+        return small(icon).sameAs(small(stand))
+    }
+
+    /**
+     * A picture rather than a symbol: it fills the icon and has many different colours, like a photo or a detailed
+     * painting. Those turn to mush at home screen size, so they get a letter icon when the option is on.
+     */
+    private fun isBusy(icon: Drawable): Boolean {
+        val n = 24
+        val b = createBitmap(n, n)
+        val keep = android.graphics.Rect(icon.bounds)
+        if (icon is AdaptiveIconDrawable) {
+            val c = Canvas(b)
+            icon.background?.let { it.setBounds(-n / 4, -n / 4, n + n / 4, n + n / 4); it.draw(c) }
+            icon.foreground?.let { it.setBounds(-n / 4, -n / 4, n + n / 4, n + n / 4); it.draw(c) }
+        } else {
+            icon.setBounds(0, 0, n, n); icon.draw(Canvas(b))
+        }
+        icon.bounds = keep
+        val buckets = HashSet<Int>()
+        var solid = 0
+        for (y in 0 until n) for (x in 0 until n) {
+            val c = b.getPixel(x, y)
+            if (Color.alpha(c) < 128) continue
+            solid++
+            buckets += (Color.red(c) shr 5 shl 6) or (Color.green(c) shr 5 shl 3) or (Color.blue(c) shr 5)
+        }
+        return solid > n * n * 0.8f && buckets.size > 70
+    }
+
+    /** A brighter, cleaner version of a colour, for letter icons. */
+    private fun vivid(c: Int): Int {
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(c, hsl)
+        hsl[1] = maxOf(hsl[1], 0.45f)
+        hsl[2] = hsl[2].coerceIn(0.38f, 0.55f)
+        return ColorUtils.HSLToColor(hsl)
     }
 
     /** Adaptive layers are 108dp wide with the middle 72dp visible. */
@@ -140,16 +245,7 @@ class IconLoader(private val context: Context) {
      * artwork, so every icon on the screen matches rather than a few standing out.
      */
     private fun drawTinted(canvas: Canvas, icon: Drawable, style: IconStyle) {
-        val accent = style.tint ?: if (Build.VERSION.SDK_INT >= 31) themeColor("system_accent1_500") else 0xFF4A5BD0.toInt()
-        val own = averageColor(icon)
-        val plate = ColorUtils.blendARGB(
-            if (style.dark) ColorUtils.blendARGB(accent, Color.BLACK, 0.72f) else ColorUtils.blendARGB(accent, Color.WHITE, 0.82f),
-            own, 0.2f,
-        )
-        val glyph = ColorUtils.blendARGB(
-            if (style.dark) ColorUtils.blendARGB(accent, Color.WHITE, 0.72f) else ColorUtils.blendARGB(accent, Color.BLACK, 0.5f),
-            own, 0.22f,
-        )
+        val (plate, glyph) = colours(icon, style)
         canvas.drawColor(plate)
         val mono = if (Build.VERSION.SDK_INT >= 33 && icon is AdaptiveIconDrawable) icon.monochrome else null
         if (mono != null) {
