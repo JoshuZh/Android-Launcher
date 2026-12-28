@@ -26,6 +26,14 @@ android {
     }
 
     signingConfigs {
+        // Test builds share one key kept in the repo, so each new build installs over the last and keeps your
+        // layout. It's only for test builds; release builds use the private key in keystore.properties.
+        getByName("debug") {
+            storeFile = file("perch-debug.jks")
+            storePassword = "perch-debug"
+            keyAlias = "perch"
+            keyPassword = "perch-debug"
+        }
         if (keystore.isNotEmpty()) {
             create("release") {
                 storeFile = rootProject.file(keystore.getProperty("storeFile"))
