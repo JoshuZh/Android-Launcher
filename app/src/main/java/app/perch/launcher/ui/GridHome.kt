@@ -1,0 +1,330 @@
+package app.perch.launcher.ui
+
+import android.app.WallpaperManager
+import android.view.ViewGroup
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.perch.launcher.LocalLauncher
+import app.perch.launcher.apps.AppEntry
+import app.perch.launcher.data.AppItem
+import app.perch.launcher.data.AppKey
+import app.perch.launcher.data.ClockItem
+import app.perch.launcher.data.DOCK
+import app.perch.launcher.data.FolderItem
+import app.perch.launcher.data.HomeLayout
+import app.perch.launcher.data.Placed
+import app.perch.launcher.data.Settings
+import app.perch.launcher.data.ShortcutItem
+import app.perch.launcher.data.WidgetItem
+import app.perch.launcher.system.NotificationDotsService
+import app.perch.launcher.widgets.HoldableWidgetView
+import java.util.Date
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+
+/** What the home surfaces need to draw apps and respond to them. */
+class HomeScope(
+    val state: HomeState,
+    val settings: Settings,
+    val layout: HomeLayout,
+    val apps: Map<AppKey, AppEntry>,
+    val dots: Set<String>,
+    val ink: Ink,
+    val open: (AppKey, Rect) -> Unit,
+    val openShortcut: (ShortcutItem, Rect) -> Unit,
+) {
+    fun hasDot(app: AppKey) = settings.dots && NotificationDotsService.dotKey(app.pkg, app.user) in dots
+}
+
+@Composable
+fun GridHome(home: HomeScope, modifier: Modifier = Modifier) {
+    val state = home.state
+    val dragging = state.drag != null
+    // A spare page appears during a drag, so there is always somewhere new to drop things.
+    val pageCount by rememberUpdatedState(home.layout.pages + if (dragging) 1 else 0)
+    val pager = rememberPagerState { pageCount }
+
+    LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { state.page = it } }
+    LaunchedEffect(state.pageToShow) {
+        state.pageToShow?.let {
+            pager.animateScrollToPage(it.coerceAtMost(pageCount - 1))
+            state.pageToShow = null
+        }
+    }
+    ScrollWallpaper(home.layout.pages) { pager.currentPage + pager.currentPageOffsetFraction }
+
+    // Holding an item against the edge of the screen turns the page.
+    val edge by remember {
+        derivedStateOf {
+            val x = state.drag?.at?.x
+            when {
+                x == null -> 0
+                x < state.screenWidth * 0.06f -> -1
+                x > state.screenWidth * 0.94f -> 1
+                else -> 0
+            }
+        }
+    }
+    LaunchedEffect(edge) {
+        while (edge != 0) {
+            delay(550)
+            val next = pager.currentPage + edge
+            if (next in 0 until pageCount) pager.animateScrollToPage(next)
+        }
+    }
+
+    Column(modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 8.dp)) {
+        HorizontalPager(
+            pager,
+            Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).onGloballyPositioned { state.gridBounds = it.boundsInRoot() },
+            userScrollEnabled = !dragging && state.resizing == null,
+            beyondViewportPageCount = 1,
+        ) { page ->
+            CellGrid(home, page, home.layout.cols, home.layout.rows, Modifier.fillMaxSize())
+        }
+        PageDots(pageCount, pager.currentPage, home.ink, Modifier.align(Alignment.CenterHorizontally))
+        CellGrid(
+            home, DOCK, home.layout.dockCols, 1,
+            Modifier.fillMaxWidth().height(84.dp).onGloballyPositioned { state.dockBounds = it.boundsInRoot() },
+        )
+    }
+}
+
+@Composable
+private fun PageDots(count: Int, current: Int, ink: Ink, modifier: Modifier) {
+    Row(
+        modifier.height(20.dp).clearAndSetSemantics { contentDescription = "Page ${current + 1} of $count" },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (count > 1) repeat(count) { i ->
+            val width by animateDpAsState(if (i == current) 16.dp else 6.dp, label = "dot")
+            Box(Modifier.height(6.dp).width(width).clip(CircleShape).background(ink.color.copy(alpha = if (i == current) 0.95f else 0.45f)))
+        }
+    }
+}
+
+@Composable
+private fun CellGrid(home: HomeScope, page: Int, cols: Int, rows: Int, modifier: Modifier) {
+    BoxWithConstraints(modifier) {
+        val cellW = maxWidth / cols
+        val cellH = maxHeight / rows
+        val iconSize = homeIconSize(home.settings, cellW, cellH, page != DOCK && home.settings.homeLabels)
+        DropHighlight(home.state, page, cellW, cellH)
+        home.layout.on(page).forEach { placed ->
+            key(placed.item.id) {
+                val picked = (home.state.drag?.held as? Held.Placed)?.item?.id == placed.item.id
+                Box(
+                    Modifier.offset(cellW * placed.x, cellH * placed.y).size(cellW * placed.w, cellH * placed.h)
+                        .alpha(if (picked) 0.25f else 1f),
+                ) {
+                    PlacedItem(home, placed, iconSize, page != DOCK && home.settings.homeLabels)
+                }
+            }
+        }
+    }
+}
+
+fun homeIconSize(settings: Settings, cellW: Dp, cellH: Dp, labelled: Boolean): Dp {
+    val room = min(cellW - 8.dp, cellH - if (labelled) 26.dp else 8.dp)
+    return min(56.dp * settings.iconScale, room).coerceAtLeast(24.dp)
+}
+
+@Composable
+private fun DropHighlight(state: HomeState, page: Int, cellW: Dp, cellH: Dp) {
+    val target by remember(page) {
+        derivedStateOf { (state.dropTarget() as? DropTarget.ToCell)?.takeIf { it.cell.page == page } }
+    }
+    val drag = state.drag
+    val spot = target
+    if (drag == null || spot == null) return
+    val color = if (spot.accepted) Color.White else Color(0xFFFF8A80)
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        Modifier.offset(cellW * spot.cell.x, cellH * spot.cell.y).size(cellW * drag.w, cellH * drag.h).padding(3.dp)
+            .background(color.copy(alpha = 0.18f), shape).border(1.5.dp, color.copy(alpha = 0.7f), shape),
+    )
+}
+
+@Composable
+private fun PlacedItem(home: HomeScope, placed: Placed, iconSize: Dp, labels: Boolean) {
+    val state = home.state
+    val hold = { bounds: Rect -> state.hold(Held.Placed(placed.item), bounds) }
+    val fill = Modifier.fillMaxSize()
+    when (val item = placed.item) {
+        is AppItem -> {
+            val app = home.apps[item.app]
+            val icon = rememberIcon(app)
+            IconCell(app?.label.orEmpty(), home.ink, { home.open(item.app, it) }, hold, fill, labels) {
+                IconImage(icon, iconSize, it, home.hasDot(item.app))
+            }
+        }
+        is FolderItem -> IconCell(item.name, home.ink, { state.openFolder = item.id }, hold, fill, labels) {
+            FolderIcon(home, item, iconSize, it)
+        }
+        is ShortcutItem -> {
+            val icon = rememberShortcutIcon(item)
+            IconCell(item.label, home.ink, { home.openShortcut(item, it) }, hold, fill, labels) { IconImage(icon, iconSize, it) }
+        }
+        is ClockItem -> Clock(home.ink, hold, fill)
+        is WidgetItem -> WidgetView(item, hold, fill)
+    }
+}
+
+@Composable
+private fun FolderIcon(home: HomeScope, folder: FolderItem, size: Dp, modifier: Modifier) {
+    val base = if (home.ink.shadow != null) Color.White else Color.Black
+    Box(modifier.size(size).clip(CircleShape).background(base.copy(alpha = 0.22f)), Alignment.Center) {
+        Column(verticalArrangement = Arrangement.spacedBy(size * 0.04f)) {
+            folder.apps.take(4).chunked(2).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(size * 0.04f)) {
+                    row.forEach { IconImage(rememberIcon(home.apps[it]), size * 0.32f) }
+                }
+            }
+        }
+        if (folder.apps.any(home::hasDot)) {
+            Box(Modifier.align(Alignment.TopEnd).padding(size * 0.08f).size(size * 0.18f).clip(CircleShape).background(Color(0xFFF6C667)))
+        }
+    }
+}
+
+@Composable
+fun rememberNow(): Date {
+    val ticks = remember {
+        flow {
+            while (true) {
+                val now = System.currentTimeMillis()
+                emit(now)
+                delay(60_000 - now % 60_000)
+            }
+        }
+    }
+    val now by ticks.collectAsStateWithLifecycle(System.currentTimeMillis())
+    return Date(now)
+}
+
+@Composable
+fun Clock(ink: Ink, onHold: (Rect) -> Unit, modifier: Modifier = Modifier, alignment: Alignment.Horizontal = Alignment.CenterHorizontally) {
+    val context = LocalContext.current
+    val system = LocalLauncher.current.system
+    val now = rememberNow()
+    val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "H:mm" else "h:mm"
+    val locale = context.resources.configuration.locales[0]
+    val time = java.text.SimpleDateFormat(pattern, locale).format(now)
+    val date = java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale).format(now)
+    Column(
+        modifier.holdable("clock", onClick = { system.openClock() }, onHold = onHold),
+        horizontalAlignment = alignment,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(time, style = TextStyle(ink.color, 68.sp, FontWeight.Light, lineHeight = 72.sp, letterSpacing = (-2).sp, shadow = ink.shadow))
+        Text(
+            date,
+            Modifier.clickable(interactionSource = null, indication = null, onClickLabel = "Open calendar") { system.openCalendar() },
+            style = TextStyle(ink.color, 16.sp, FontWeight.Medium, shadow = ink.shadow),
+        )
+    }
+}
+
+@Composable
+private fun WidgetView(item: WidgetItem, onHold: (Rect) -> Unit, modifier: Modifier) {
+    val widgets = LocalLauncher.current.widgets
+    val info = remember(item.widgetId) { widgets.info(item.widgetId) }
+    if (info == null) {
+        Box(
+            modifier.padding(6.dp).clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.35f))
+                .holdable("widget", onClick = {}, onHold = onHold),
+            Alignment.Center,
+        ) { Text("This widget isn’t available", color = Color.White, fontSize = 13.sp) }
+        return
+    }
+    val density = LocalDensity.current
+    val bounds = remember { arrayOf(Rect.Zero) }
+    val hold by rememberUpdatedState(onHold)
+    BoxWithConstraints(modifier.onGloballyPositioned { bounds[0] = it.boundsInRoot() }) {
+        val width = maxWidth
+        val height = maxHeight
+        AndroidView(
+            factory = { context ->
+                widgets.host.createView(context, item.widgetId, info).apply {
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    (this as HoldableWidgetView).onHold = {
+                        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                        hold(bounds[0])
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize().semantics { contentDescription = "Widget" },
+            update = { view ->
+                val size = with(density) { width.roundToPx() to height.roundToPx() }
+                if (view.tag != size) {
+                    view.tag = size
+                    widgets.reportSize(view, width.value, height.value)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ScrollWallpaper(pages: Int, position: () -> Float) {
+    val view = LocalView.current
+    LaunchedEffect(pages) {
+        val wallpaper = WallpaperManager.getInstance(view.context)
+        val last = (pages - 1).coerceAtLeast(1)
+        wallpaper.setWallpaperOffsetSteps(1f / last, 1f)
+        snapshotFlow(position).collect { at ->
+            view.windowToken?.let { wallpaper.setWallpaperOffsets(it, if (pages == 1) 0.5f else (at / last).coerceIn(0f, 1f), 0.5f) }
+        }
+    }
+}

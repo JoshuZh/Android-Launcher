@@ -1,0 +1,280 @@
+package app.perch.launcher.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import app.perch.launcher.Launcher
+import app.perch.launcher.data.AppItem
+import app.perch.launcher.data.AppKey
+import app.perch.launcher.data.Cell
+import app.perch.launcher.data.DOCK
+import app.perch.launcher.data.FolderItem
+import app.perch.launcher.data.Gesture
+import app.perch.launcher.data.GestureAction
+import app.perch.launcher.data.Item
+import app.perch.launcher.data.ShortcutItem
+import app.perch.launcher.data.WidgetItem
+import kotlin.math.floor
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/** What is being held or dragged, and where it came from. */
+sealed interface Held {
+    val app: AppKey?
+
+    data class Placed(val item: Item) : Held {
+        override val app get() = (item as? AppItem)?.app
+    }
+
+    data class FromDrawer(override val app: AppKey) : Held
+    data class FromFolder(val folderId: Long, override val app: AppKey) : Held
+    data class FromList(override val app: AppKey) : Held
+}
+
+data class ItemMenu(val held: Held, val anchor: Rect)
+
+data class Drag(
+    val held: Held,
+    val at: Offset,
+    /** Finger position within the item, so it does not jump when picked up. */
+    val grab: Offset,
+    val size: androidx.compose.ui.geometry.Size,
+    val w: Int,
+    val h: Int,
+)
+
+sealed interface DropTarget {
+    data class ToCell(val cell: Cell, val accepted: Boolean) : DropTarget
+    data object Remove : DropTarget
+    data object Uninstall : DropTarget
+}
+
+enum class Sheet { HOME_MENU, WIDGETS }
+
+/** Everything about the home screen that is on display right now but not saved. */
+class HomeState(val launcher: Launcher, private val scope: CoroutineScope) {
+    /** 0 is closed, 1 is open. Follows the finger during a swipe. */
+    val drawer = Animatable(0f)
+    var focusSearch by mutableStateOf(false)
+    var query by mutableStateOf("")
+
+    var openFolder by mutableStateOf<Long?>(null)
+    var menu by mutableStateOf<ItemMenu?>(null)
+    var sheet by mutableStateOf<Sheet?>(null)
+    var resizing by mutableStateOf<Long?>(null)
+    var renaming by mutableStateOf<AppKey?>(null)
+    var recategorising by mutableStateOf<AppKey?>(null)
+    var browsingList by mutableStateOf(false)
+
+    var page by mutableIntStateOf(0)
+    var pageToShow by mutableStateOf<Int?>(null)
+
+    var drag by mutableStateOf<Drag?>(null)
+        private set
+    private var pending: Pair<ItemMenu, Offset>? = null
+    var pointer = Offset.Zero
+
+    // Where things are on screen, in pixels. Set during layout.
+    var gridBounds by mutableStateOf(Rect.Zero)
+    var dockBounds by mutableStateOf(Rect.Zero)
+    var dropBarBottom = 0f
+    var screenWidth = 0f
+
+    fun openDrawer(search: Boolean = false) {
+        focusSearch = search
+        scope.launch { drawer.animateTo(1f, spring(stiffness = 500f)) }
+    }
+
+    fun closeDrawer() {
+        scope.launch {
+            drawer.animateTo(0f, spring(stiffness = 500f))
+            query = ""
+            focusSearch = false
+        }
+    }
+
+    fun moveDrawer(by: Float) {
+        scope.launch { drawer.snapTo((drawer.value + by).coerceIn(0f, 1f)) }
+    }
+
+    /** Finishes a swipe. [velocity] is in pixels a second, negative upwards. */
+    fun settleDrawer(velocity: Float) {
+        val open = when {
+            velocity < -FLING -> true
+            velocity > FLING -> false
+            else -> drawer.value > 0.4f
+        }
+        if (open) openDrawer(focusSearch || launcher.settings.value.drawerKeyboard) else closeDrawer()
+    }
+
+    /** Handles Back and the Home button. Returns true if there was something to close. */
+    fun closeTop(): Boolean {
+        when {
+            menu != null -> menu = null
+            resizing != null -> resizing = null
+            sheet != null -> sheet = null
+            openFolder != null -> openFolder = null
+            drawer.value > 0f && query.isNotEmpty() -> query = ""
+            drawer.targetValue > 0f || drawer.value > 0f -> closeDrawer()
+            browsingList -> browsingList = false
+            page != 0 -> pageToShow = 0
+            else -> return false
+        }
+        return true
+    }
+
+    fun goHome() {
+        val nothingOpen = menu == null && resizing == null && sheet == null && openFolder == null &&
+            drawer.value == 0f && !browsingList
+        cancelDrag()
+        menu = null
+        resizing = null
+        sheet = null
+        openFolder = null
+        renaming = null
+        recategorising = null
+        browsingList = false
+        closeDrawer()
+        if (nothingOpen) pageToShow = 0
+    }
+
+    /** Runs a gesture. [toSettings] opens Perch settings. */
+    fun run(gesture: Gesture, toSettings: () -> Unit) {
+        val system = launcher.system
+        when (gesture.action) {
+            GestureAction.NONE -> Unit
+            GestureAction.DRAWER -> openDrawer()
+            GestureAction.SEARCH -> openDrawer(search = true)
+            GestureAction.NOTIFICATIONS -> if (!system.openNotifications()) needsService()
+            GestureAction.LOCK -> if (!system.lockScreen()) needsService()
+            GestureAction.SETTINGS -> toSettings()
+            GestureAction.APP -> gesture.app?.let { if (system.open(it)) launcher.opened(it) }
+        }
+    }
+
+    private fun needsService() =
+        launcher.system.say("Turn on Perch gestures in Perch settings to use this")
+
+    // region Holding and dragging
+
+    fun hold(held: Held, bounds: Rect) {
+        if (drag != null) return
+        val opened = ItemMenu(held, bounds)
+        menu = opened
+        pending = opened to pointer
+    }
+
+    /** Called for each finger movement. Returns true once the movement belongs to a drag. */
+    fun fingerMoved(to: Offset, slop: Float): Boolean {
+        pointer = to
+        drag?.let {
+            drag = it.copy(at = to)
+            return true
+        }
+        val (opened, from) = pending ?: return false
+        if ((to - from).getDistance() > slop) startDrag(opened, to)
+        return true
+    }
+
+    fun fingerLifted() {
+        pending = null
+        if (drag != null) drop()
+    }
+
+    fun cancelDrag() {
+        pending = null
+        drag = null
+    }
+
+    private fun startDrag(from: ItemMenu, at: Offset) {
+        if (from.held is Held.FromList) return
+        val placed = (from.held as? Held.Placed)?.let { launcher.layout.value.find(it.item.id) }
+        menu = null
+        openFolder = null
+        pending = null
+        scope.launch { drawer.snapTo(0f) }
+        query = ""
+        drag = Drag(from.held, at, at - from.anchor.topLeft, from.anchor.size, placed?.w ?: 1, placed?.h ?: 1)
+    }
+
+    val canUninstall: Boolean
+        get() = drag?.held?.app?.let { key -> launcher.apps.value?.firstOrNull { it.key == key }?.isSystem == false } ?: false
+
+    fun dropTarget(): DropTarget? {
+        val now = drag ?: return null
+        if (now.at.y < dropBarBottom) {
+            return if (canUninstall && now.at.x > screenWidth / 2) DropTarget.Uninstall else DropTarget.Remove
+        }
+        val layout = launcher.layout.value
+        val single = now.w == 1 && now.h == 1
+        val cell = when {
+            single && dockBounds.contains(now.at) -> cellAt(now.at, dockBounds, DOCK, layout.dockCols, 1)
+            single -> cellAt(now.at, gridBounds, page, layout.cols, layout.rows)
+            else -> {
+                val corner = now.at - now.grab - gridBounds.topLeft
+                Cell(
+                    page,
+                    (corner.x / (gridBounds.width / layout.cols)).roundToInt().coerceIn(0, layout.cols - now.w),
+                    (corner.y / (gridBounds.height / layout.rows)).roundToInt().coerceIn(0, layout.rows - now.h),
+                )
+            }
+        }
+        val movingId = (now.held as? Held.Placed)?.item?.id
+        return DropTarget.ToCell(cell, layout.accepts(cell, now.w, now.h, movingId, now.held.app != null))
+    }
+
+    private fun cellAt(at: Offset, bounds: Rect, page: Int, cols: Int, rows: Int) = Cell(
+        page,
+        floor((at.x - bounds.left) / (bounds.width / cols)).toInt().coerceIn(0, cols - 1),
+        floor((at.y - bounds.top) / (bounds.height / rows)).toInt().coerceIn(0, rows - 1),
+    )
+
+    private fun drop() {
+        val held = drag?.held ?: return
+        val target = dropTarget()
+        drag = null
+        when (target) {
+            DropTarget.Remove -> remove(held)
+            DropTarget.Uninstall -> held.app?.let(launcher.system::uninstall)
+            is DropTarget.ToCell -> launcher.layout.update { layout ->
+                when (held) {
+                    is Held.Placed -> layout.move(held.item.id, target.cell)
+                    is Held.FromDrawer, is Held.FromList -> layout.dropApp(held.app!!, target.cell)
+                    is Held.FromFolder -> layout.moveOutOfFolder(held.folderId, held.app, target.cell)
+                }
+            }
+            null -> Unit
+        }
+        launcher.layout.update { it.trimPages() }
+    }
+
+    // endregion
+
+    fun remove(held: Held) {
+        when (held) {
+            is Held.Placed -> launcher.layout.update { it.remove(held.item.id).trimPages() }
+            is Held.FromFolder -> launcher.layout.update { it.removeFromFolder(held.folderId, held.app) }
+            is Held.FromList -> launcher.layout.update { it.toggleFavorite(held.app) }
+            is Held.FromDrawer -> Unit
+        }
+        if (held is Held.Placed && held.item is WidgetItem) launcher.forgetUnusedWidgets()
+    }
+
+    fun titleOf(item: Item): String = when (item) {
+        is AppItem -> launcher.apps.value?.firstOrNull { it.key == item.app }?.label.orEmpty()
+        is FolderItem -> item.name
+        is ShortcutItem -> item.label
+        is WidgetItem -> launcher.widgets.label(item.widgetId) ?: "Widget"
+        else -> "Clock"
+    }
+
+    private companion object {
+        const val FLING = 900f
+    }
+}

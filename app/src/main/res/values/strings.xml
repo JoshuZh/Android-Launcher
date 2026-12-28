@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Perch</string>
+    <string name="settings_name">Perch settings</string>
+    <string name="dots_service_name">Perch notification dots</string>
+    <string name="gesture_service_name">Perch gestures</string>
+    <string name="gesture_service_description">Lets a home screen gesture lock the screen or open the notification shade. Perch does not read what is on your screen.</string>
+</resources>

@@ -1,0 +1,83 @@
+package app.perch.launcher.data
+
+import kotlinx.serialization.Serializable
+
+enum class HomeStyle(val label: String) { GRID("Icon grid"), LIST("Minimal list") }
+
+enum class ThemeMode(val label: String) { SYSTEM("Follow system"), LIGHT("Light"), DARK("Dark") }
+
+enum class IconShape(val label: String) {
+    SYSTEM("System"), CIRCLE("Circle"), SQUIRCLE("Squircle"), ROUNDED("Rounded square"), SQUARE("Square"), TEARDROP("Teardrop")
+}
+
+enum class Category(val label: String) {
+    COMMUNICATION("Communication"),
+    SOCIAL("Social"),
+    INTERNET("Internet"),
+    MEDIA("Media"),
+    PHOTOS("Photos"),
+    GAMES("Games"),
+    PRODUCTIVITY("Productivity"),
+    MONEY("Shopping & money"),
+    TRAVEL("Travel"),
+    HEALTH("Health"),
+    TOOLS("Tools"),
+}
+
+enum class GestureAction(val label: String) {
+    NONE("Do nothing"),
+    DRAWER("Open app drawer"),
+    SEARCH("Search"),
+    NOTIFICATIONS("Open notifications"),
+    LOCK("Lock screen"),
+    SETTINGS("Perch settings"),
+    APP("Open an app"),
+}
+
+@Serializable
+data class Gesture(val action: GestureAction, val app: AppKey? = null)
+
+@Serializable
+data class Settings(
+    val onboarded: Boolean = false,
+    val homeStyle: HomeStyle = HomeStyle.GRID,
+    val theme: ThemeMode = ThemeMode.SYSTEM,
+    val iconScale: Float = 1f,
+    val iconShape: IconShape = IconShape.SYSTEM,
+    val iconPack: String? = null,
+    val themedIcons: Boolean = false,
+    val homeLabels: Boolean = true,
+    val drawerCols: Int = 4,
+    val drawerCategories: Boolean = true,
+    val drawerSuggestions: Boolean = true,
+    val drawerOpacity: Float = 0.92f,
+    val drawerKeyboard: Boolean = false,
+    val dots: Boolean = true,
+    val swipeDown: Gesture = Gesture(GestureAction.NOTIFICATIONS),
+    val doubleTap: Gesture = Gesture(GestureAction.LOCK),
+    val pinch: Gesture = Gesture(GestureAction.SETTINGS),
+    val hidden: Set<AppKey> = emptySet(),
+    val labels: Map<AppKey, String> = emptyMap(),
+    val categories: Map<AppKey, Category> = emptyMap(),
+)
+
+/** How often an app is opened, fading by half each week so old habits drop out of the suggestions. */
+@Serializable
+data class Use(val score: Double, val at: Long) {
+    fun scoreAt(now: Long) = score * Math.pow(0.5, (now - at).coerceAtLeast(0) / WEEK_MS)
+
+    private companion object {
+        const val WEEK_MS = 7 * 24 * 60 * 60 * 1000.0
+    }
+}
+
+@Serializable
+data class Usage(val apps: Map<AppKey, Use> = emptyMap()) {
+    fun opened(app: AppKey, now: Long) =
+        copy(apps = apps + (app to Use((apps[app]?.scoreAt(now) ?: 0.0) + 1, now)))
+
+    fun score(app: AppKey, now: Long) = apps[app]?.scoreAt(now) ?: 0.0
+}
+
+@Serializable
+data class Backup(val version: Int = 1, val settings: Settings, val layout: HomeLayout)

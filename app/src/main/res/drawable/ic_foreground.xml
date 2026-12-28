@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- A bird sitting on a wire -->
+    <path
+        android:fillColor="#F6C667"
+        android:pathData="M37,46 C37,38 43,33 50,33 C56,33 61,37 62,42 L68,45 L62,48 C62,60 55,68 45,68 L31,68 C37,63 37,55 37,46 Z" />
+    <path
+        android:fillColor="#17324D"
+        android:pathData="M54,42 a2.2,2.2 0 1,0 0.01,0 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,71 h52 a2,2 0 0,1 0,4 h-52 a2,2 0 0,1 0,-4 Z" />
+</vector>

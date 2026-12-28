@@ -1,0 +1,68 @@
+package app.perch.launcher.ui
+
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import app.perch.launcher.apps.IconStyle
+import app.perch.launcher.data.Settings
+import app.perch.launcher.data.ThemeMode
+
+// Used where the wallpaper can't supply colours (before Android 12): the launcher icon's navy and gold.
+private val Light = lightColorScheme(
+    primary = Color(0xFF1F4E79),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFD3E4F6),
+    onPrimaryContainer = Color(0xFF0B2A45),
+    secondary = Color(0xFF7A5900),
+    secondaryContainer = Color(0xFFFFE3A6),
+    onSecondaryContainer = Color(0xFF2A1D00),
+    surface = Color(0xFFF7F9FC),
+    onSurface = Color(0xFF17212B),
+    onSurfaceVariant = Color(0xFF4A5866),
+)
+private val Dark = darkColorScheme(
+    primary = Color(0xFFA3CBF2),
+    onPrimary = Color(0xFF0B2A45),
+    primaryContainer = Color(0xFF24486A),
+    onPrimaryContainer = Color(0xFFD3E4F6),
+    secondary = Color(0xFFF6C667),
+    secondaryContainer = Color(0xFF5A4200),
+    onSecondaryContainer = Color(0xFFFFE3A6),
+    surface = Color(0xFF10171E),
+    onSurface = Color(0xFFE2E9F0),
+    onSurfaceVariant = Color(0xFFB0BDCA),
+)
+
+val LocalIconStyle = compositionLocalOf { IconStyle() }
+
+@Composable
+fun isDark(mode: ThemeMode) = when (mode) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
+
+@Composable
+fun PerchTheme(settings: Settings, content: @Composable () -> Unit) {
+    val dark = isDark(settings.theme)
+    val context = LocalContext.current
+    val scheme = when {
+        Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        dark -> Dark
+        else -> Light
+    }
+    MaterialTheme(colorScheme = scheme) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalIconStyle provides IconStyle(settings.iconShape, settings.iconPack, settings.themedIcons, dark),
+            content = content,
+        )
+    }
+}
