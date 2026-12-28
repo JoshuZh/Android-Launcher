@@ -1,5 +1,7 @@
 package app.perch.launcher.ui
 
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.animation.core.Animatable
@@ -256,6 +258,16 @@ private fun AppMenu(
         }
     }
     MenuRow(Icons.Outlined.Edit, "Rename") { act { state.renaming = app } }
+    MenuRow(Icons.Outlined.Image, "Change icon") { act { home.pickIcon(app) } }
+    if (launcher.icons.ownIcons.hasCustom(app)) {
+        MenuRow(Icons.Outlined.Restore, "Use the usual icon") {
+            act {
+                launcher.icons.ownIcons.clearCustom(app)
+                launcher.icons.clear()
+                launcher.settings.update { it.copy(ownIconsVersion = it.ownIconsVersion + 1) }
+            }
+        }
+    }
     MenuRow(Icons.Outlined.Info, "App info") { act { launcher.system.appInfo(app) } }
 }
 

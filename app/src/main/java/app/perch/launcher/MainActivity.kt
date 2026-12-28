@@ -1,5 +1,6 @@
 package app.perch.launcher
 
+import kotlinx.coroutines.launch
 import android.app.Activity
 import android.app.ActivityOptions
 import android.app.KeyguardManager
@@ -61,6 +62,33 @@ class MainActivity : ComponentActivity(), HomeActions {
     private data class PendingWidget(val id: Int, val w: Int, val h: Int, val page: Int)
 
     private val askHome = registerForActivityResult(StartActivityForResult()) { isDefaultHome = launcher.system.isDefaultHome() }
+
+    private var iconFor: AppKey? = null
+    private val pickPicture = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        val app = iconFor ?: return@registerForActivityResult
+        iconFor = null
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    contentResolver.openInputStream(uri)?.use { launcher.icons.ownIcons.setCustom(app, it) } == true
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            if (saved) {
+                launcher.icons.clear()
+                launcher.settings.update { it.copy(ownIconsVersion = it.ownIconsVersion + 1) }
+            } else {
+                launcher.system.say("That picture couldn’t be used")
+            }
+        }
+    }
+
+    override fun pickIcon(app: AppKey) {
+        iconFor = app
+        pickPicture.launch(arrayOf("image/*"))
+    }
 
     private val confirmLock = registerForActivityResult(StartActivityForResult()) { if (it.resultCode == Activity.RESULT_OK) state.privateOpen = true }
 

@@ -102,6 +102,7 @@ class HomeScope(
     val ink: Ink,
     val open: (AppKey, Rect) -> Unit,
     val openShortcut: (ShortcutItem, Rect) -> Unit,
+    val pickIcon: (AppKey) -> Unit = {},
 ) {
     fun hasDot(app: AppKey) = settings.dots && NotificationDotsService.dotKey(app.pkg, app.user) in dots
 }

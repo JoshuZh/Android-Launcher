@@ -77,7 +77,14 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onClose: () -> Unit, askToBeHome: () -> Unit, saveBackup: () -> Unit, loadBackup: () -> Unit) {
+fun SettingsScreen(
+    onClose: () -> Unit,
+    askToBeHome: () -> Unit,
+    saveBackup: () -> Unit,
+    loadBackup: () -> Unit,
+    importIcons: () -> Unit = {},
+    removeIcons: () -> Unit = {},
+) {
     val launcher = LocalLauncher.current
     val settings by launcher.settings.flow.collectAsStateWithLifecycle()
     var hiding by rememberSaveable { mutableStateOf(false) }
@@ -95,7 +102,7 @@ fun SettingsScreen(onClose: () -> Unit, askToBeHome: () -> Unit, saveBackup: () 
         if (hiding) {
             HiddenApps(settings, Modifier.padding(padding))
         } else {
-            MainSettings(settings, askToBeHome, { hiding = true }, saveBackup, loadBackup, Modifier.padding(padding))
+            MainSettings(settings, askToBeHome, { hiding = true }, saveBackup, loadBackup, importIcons, removeIcons, Modifier.padding(padding))
         }
     }
 }
@@ -107,6 +114,8 @@ private fun MainSettings(
     editHidden: () -> Unit,
     saveBackup: () -> Unit,
     loadBackup: () -> Unit,
+    importIcons: () -> Unit,
+    removeIcons: () -> Unit,
     modifier: Modifier,
 ) {
     val launcher = LocalLauncher.current
@@ -173,6 +182,13 @@ private fun MainSettings(
             { it?.label ?: "None" },
             note = if (packs.isEmpty()) "Install any icon pack made for Nova or ADW and it will show up here" else null,
         ) { v -> change { it.copy(iconPack = v?.pkg) } }
+        Entry(
+            "Import an icon pack",
+            settings.ownPack?.let { "Using $it. Pick another zip to replace it." }
+                ?: "A zip of pictures, each named after its app, like WhatsApp.png. To change one app, hold its icon and pick Change icon.",
+            onClick = importIcons,
+        )
+        if (settings.ownPack != null) Entry("Remove imported icons", "Goes back to the icons above", onClick = removeIcons)
         Toggle("Simple icons", "Flattens busy icon backgrounds to one colour", settings.simpleIcons) { v -> change { it.copy(simpleIcons = v) } }
         Toggle("Make icons where needed", "Draws a clean letter icon for apps with no icon, or with a busy picture for one", settings.autoIcons) { v -> change { it.copy(autoIcons = v) } }
         if (settings.iconColor == IconColor.ORIGINAL && settings.matchWallpaper) {

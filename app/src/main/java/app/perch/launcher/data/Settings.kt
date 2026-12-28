@@ -82,6 +82,10 @@ data class Settings(
     val iconBorderColor: Long? = null,
     /** Draws a clean letter icon for apps that have none, or whose icon is a busy picture. */
     val autoIcons: Boolean = true,
+    /** The name of the icon pack file the user imported, or null. */
+    val ownPack: String? = null,
+    /** Goes up whenever imported or picked icons change. */
+    val ownIconsVersion: Int = 0,
     /** Widgets and the dock look like frosted, curved glass with a bright edge. */
     val liquidGlass: Boolean = true,
     /** A short glow and a note at the top when the phone starts charging. */

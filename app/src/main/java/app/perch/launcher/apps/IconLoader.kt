@@ -57,10 +57,13 @@ data class IconStyle(
     val borderColor: Int? = null,
     /** Draws a clean letter icon for apps with no icon of their own, or a busy picture for one. */
     val auto: Boolean = false,
+    /** Goes up whenever the user's own icons change, so cached icons are redrawn. */
+    val own: Int = 0,
 )
 
 /** Draws app icons in the chosen style and keeps the results in memory. */
 class IconLoader(private val context: Context) {
+    val ownIcons = OwnIcons(context)
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val density = (context.resources.displayMetrics.densityDpi * 1.5f).toInt()
     private val size = (64 * context.resources.displayMetrics.density).toInt().coerceIn(96, 288)
@@ -75,8 +78,14 @@ class IconLoader(private val context: Context) {
     suspend fun load(app: AppEntry, style: IconStyle): ImageBitmap? = withContext(Dispatchers.Default) {
         cached(app, style) ?: app.info?.let { info ->
             try {
-                val fromPack = style.pack?.let { pack(it) }?.icon("${app.key.pkg}/${app.key.cls}", density)
-                val bitmap = if (fromPack != null) plain(fromPack) else styled(info.getIcon(density), style, app.label)
+                // The user's own picture for this app comes first, then their imported pack, then an installed pack.
+                val own = (ownIcons.customIcon(app.key) ?: ownIcons.packIcon(app.key.pkg))?.let { android.graphics.BitmapFactory.decodeFile(it.path) }
+                val fromPack = if (own != null) null else style.pack?.let { pack(it) }?.icon("${app.key.pkg}/${app.key.cls}", density)
+                val bitmap = when {
+                    own != null -> fromPicture(own, style)
+                    fromPack != null -> plain(fromPack)
+                    else -> styled(info.getIcon(density), style, app.label)
+                }
                 badge(bitmap, app.isWork, info.user)
             } catch (e: RuntimeException) { // broken resources in someone else's app
                 Log.w("Perch", "No icon for ${app.key.raw}", e)
@@ -108,6 +117,14 @@ class IconLoader(private val context: Context) {
         if (!isWork) return bitmap.asImageBitmap()
         val badged = context.packageManager.getUserBadgedIcon(android.graphics.drawable.BitmapDrawable(context.resources, bitmap), user)
         return plain(badged).asImageBitmap()
+    }
+
+    /** A picture with its own see-through shape keeps it; a square picture is cut to the icon shape. */
+    private fun fromPicture(picture: Bitmap, style: IconStyle): Bitmap {
+        val scaled = createBitmap(size, size).also { Canvas(it).drawBitmap(picture, null, android.graphics.Rect(0, 0, size, size), Paint(Paint.FILTER_BITMAP_FLAG)) }
+        if (coverage(scaled) < 0.95f) return scaled
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+        return createBitmap(size, size).also { Canvas(it).drawPath(outline(style.shape, size.toFloat()), paint) }
     }
 
     private fun plain(icon: Drawable): Bitmap = createBitmap(size, size).also {

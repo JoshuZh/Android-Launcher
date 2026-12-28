@@ -38,3 +38,11 @@ class LoopAndFolderTest {
         assertTrue(one.folder(folder.id) == null)
     }
 }
+
+class OwnIconNamesTest {
+    @Test fun namesMatchLooselyByLabelOrPackage() {
+        assertEquals("whatsapp", app.perch.launcher.apps.OwnIcons.norm("WhatsApp"))
+        assertEquals(app.perch.launcher.apps.OwnIcons.norm("Whats App"), app.perch.launcher.apps.OwnIcons.norm("whats-app"))
+        assertEquals("comwhatsapp", app.perch.launcher.apps.OwnIcons.norm("com.whatsapp"))
+    }
+}

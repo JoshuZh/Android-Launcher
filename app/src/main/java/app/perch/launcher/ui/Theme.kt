@@ -85,6 +85,7 @@ fun PerchTheme(settings: Settings, content: @Composable () -> Unit) {
                 border = settings.iconBorder / 60f,
                 borderColor = settings.iconBorderColor?.toInt(),
                 auto = settings.autoIcons,
+                own = settings.ownIconsVersion,
             ),
             LocalLiquidGlass provides settings.liquidGlass,
             LocalIconBlend provides if (settings.iconColor != IconColor.ORIGINAL || !settings.matchWallpaper) 0f else settings.iconBlend,

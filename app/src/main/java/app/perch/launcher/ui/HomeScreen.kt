@@ -52,6 +52,8 @@ interface HomeActions {
     fun openSettings()
     fun askToBeHome()
     fun unlockPrivate()
+    /** Lets the user pick a picture to use as [app]'s icon. */
+    fun pickIcon(app: AppKey)
 }
 
 @Composable
@@ -73,7 +75,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, ink: Ink, isDefaultHome: 
         val shortcut = launcher.pinned(item)
         if (shortcut != null) actions.open(shortcut, from) else launcher.system.say("That shortcut no longer works")
     }
-    val home = HomeScope(state, settings, layout, byKey, dots, ink, actions::open, openShortcut)
+    val home = HomeScope(state, settings, layout, byKey, dots, ink, actions::open, openShortcut, actions::pickIcon)
 
     val drawerOpen = state.drawer.targetValue > 0.5f
     var bannerDismissed by remember { mutableStateOf(false) }

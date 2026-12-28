@@ -53,6 +53,37 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    private val importPack = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val name = withContext(Dispatchers.IO) {
+                try {
+                    contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0) else null
+                    }
+                } catch (e: Exception) {
+                    null
+                }
+            } ?: "Your icon pack"
+            val apps = launcher.apps.value.orEmpty()
+            val count = withContext(Dispatchers.IO) {
+                try {
+                    contentResolver.openInputStream(uri)?.use { launcher.icons.ownIcons.importPack(it, apps) } ?: 0
+                } catch (e: Exception) {
+                    Log.w("Perch", "Icon pack import failed", e)
+                    0
+                }
+            }
+            if (count > 0) {
+                launcher.icons.clear()
+                launcher.settings.update { it.copy(ownPack = name.substringBeforeLast('.'), ownIconsVersion = it.ownIconsVersion + 1) }
+                launcher.system.say("Icons added for $count apps")
+            } else {
+                launcher.system.say("No pictures in that file matched your apps. Name each one after its app, like WhatsApp.png")
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -65,6 +96,12 @@ class SettingsActivity : ComponentActivity() {
                         askToBeHome = { askHome.launch(launcher.system.homeRoleRequest()) },
                         saveBackup = { save.launch("perch-backup.json") },
                         loadBackup = { load.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
+                        importIcons = { importPack.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                        removeIcons = {
+                            launcher.icons.ownIcons.clearPack()
+                            launcher.icons.clear()
+                            launcher.settings.update { it.copy(ownPack = null, ownIconsVersion = it.ownIconsVersion + 1) }
+                        },
                     )
                 }
             }
